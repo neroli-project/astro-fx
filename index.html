@@ -1,0 +1,1559 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AstroFX AI - 天文×テクニカル為替予測</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <!-- Astronomy Engine (純粋なブラウザ天文計算ライブラリ) -->
+  <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+          },
+          colors: {
+            cosmic: {
+              950: '#070913',
+              900: '#0d1124',
+              800: '#151b36',
+              700: '#1f284d',
+              accent: '#6366f1',
+              gold: '#f59e0b',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #070913;
+      color: #f1f5f9;
+    }
+    .glass-card {
+      background: rgba(21, 27, 54, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(99, 102, 241, 0.22);
+    }
+    .cosmic-glow {
+      box-shadow: 0 0 25px rgba(99, 102, 241, 0.18);
+    }
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0d1124; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
+
+  <!-- トップナビゲーションバー -->
+  <header class="sticky top-0 z-30 glass-card border-b border-indigo-500/20 px-4 py-3">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-600 to-amber-500 flex items-center justify-center shadow-lg">
+          <i class="fa-solid fa-moon text-white text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-indigo-200 to-amber-200">
+            AstroFX AI
+          </h1>
+          <p class="text-xs text-slate-400">天文バイオリズム × テクニカル × ニュース統合予測</p>
+        </div>
+      </div>
+
+      <!-- ステータス＆API設定ボタン群 -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div id="api-status-badges" class="hidden sm:flex items-center gap-2 text-xs">
+          <span id="badge-gemini" class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-slate-500"></span> Gemini: 未設定
+          </span>
+          <span id="badge-fx" class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span> 為替: デモモード
+          </span>
+          <span id="badge-news" class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-slate-500"></span> ニュース: 手動/補完
+          </span>
+        </div>
+
+        <button id="open-api-modal-btn" type="button"
+          class="px-3.5 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-200 border border-indigo-500/40 text-xs sm:text-sm font-medium transition flex items-center gap-2 cursor-pointer">
+          <i class="fa-solid fa-key text-amber-400"></i>
+          <span>API連携設定</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+
+    <!-- 通知メッセージボックス (alert()の代替) -->
+    <div id="toast-box" class="hidden fixed bottom-5 right-5 z-50 max-w-sm w-full glass-card border-l-4 border-indigo-500 p-4 rounded-xl shadow-2xl transition-all duration-300">
+      <div class="flex items-start gap-3">
+        <i id="toast-icon" class="fa-solid fa-circle-info text-indigo-400 mt-0.5"></i>
+        <div class="flex-1 text-sm text-slate-100" id="toast-message"></div>
+        <button onclick="hideToast()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+    </div>
+
+    <!-- アクティブアラーム（タイマー）管理バー -->
+    <section id="active-alarms-bar" class="hidden glass-card rounded-2xl p-4 border border-amber-500/40 bg-amber-950/20">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 text-xs sm:text-sm font-bold text-amber-300">
+          <i class="fa-solid fa-bell fa-shake"></i>
+          <span>稼働中の判定タイマー（時間到来で通知音＆ポップアップでお知らせ）</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+            <input type="checkbox" id="auto-repredict-checkbox" checked class="rounded bg-slate-800 border-slate-600 text-indigo-500 focus:ring-0">
+            <span>時間到来時に自動で再予測を実行</span>
+          </label>
+          <button type="button" onclick="testAlarmSound()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs border border-slate-700">
+            <i class="fa-solid fa-volume-high mr-1"></i>通知音テスト
+          </button>
+        </div>
+      </div>
+      <div id="alarms-list-container" class="mt-3 flex flex-wrap gap-2">
+        <!-- 稼働中タイマーのバッジを動的描画 -->
+      </div>
+    </section>
+
+    <!-- コントロールパネル：通貨ペア・市場選択・分析実行 -->
+    <section class="glass-card rounded-2xl p-4 sm:p-6 cosmic-glow">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+        <!-- 通貨ペア選択 -->
+        <div class="md:col-span-3">
+          <label class="block text-xs font-medium text-slate-400 mb-1.5">通貨ペア</label>
+          <select id="pair-select" class="w-full bg-cosmic-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+            <option value="USD/JPY">USD/JPY (米ドル/円)</option>
+            <option value="EUR/USD">EUR/USD (ユーロ/米ドル)</option>
+            <option value="GBP/JPY">GBP/JPY (ポンド/円)</option>
+            <option value="EUR/JPY">EUR/JPY (ユーロ/円)</option>
+            <option value="XAU/USD">XAU/USD (ゴールド/米ドル)</option>
+          </select>
+        </div>
+
+        <!-- 観測拠点（ASC計算用） -->
+        <div class="md:col-span-3">
+          <label class="block text-xs font-medium text-slate-400 mb-1.5">観測基準地（アセンダント用）</label>
+          <select id="location-select" class="w-full bg-cosmic-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500">
+            <option value="35.6762,139.6503">東京 (Tokyo / JST)</option>
+            <option value="51.5074,-0.1278">ロンドン (London / GMT)</option>
+            <option value="40.7128,-74.0060">ニューヨーク (NY / EST)</option>
+          </select>
+        </div>
+
+        <!-- 直近ニュース・指標メモ（任意） -->
+        <div class="md:col-span-4">
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="block text-xs font-medium text-slate-400">直近ニュース・指標メモ</label>
+            <button type="button" onclick="fetchLatestFinnhubNews(true)" class="text-[11px] text-amber-400 hover:underline flex items-center gap-1">
+              <i class="fa-solid fa-rotate"></i> Finnhub最新取得
+            </button>
+          </div>
+          <input id="news-input" type="text" placeholder="Finnhub連携時は自動取得（手入力も可）"
+            class="w-full bg-cosmic-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+        </div>
+
+        <!-- 分析実行ボタン -->
+        <div class="md:col-span-2">
+          <button id="run-analysis-btn" type="button"
+            class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span>総合予測を実行</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- クイックシナリオ入力ボタン（テスト・検証用） -->
+      <div class="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-slate-400"><i class="fa-solid fa-flask mr-1 text-indigo-400"></i>デモ相場シナリオ切替:</span>
+        <button type="button" onclick="applyDemoScenario('double_top')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">1Hダブルトップ警戒</button>
+        <button type="button" onclick="applyDemoScenario('strong_uptrend')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">日足上昇ブレイク</button>
+        <button type="button" onclick="applyDemoScenario('range_choppy')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">指標前の方向感迷走</button>
+        <span class="ml-auto text-slate-500" id="current-clock">計算基準時刻: --</span>
+      </div>
+    </section>
+
+    <!-- 上段グリッド：リアルタイム天文データ（Astronomy Engine） & チャート解析 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      
+      <!-- 左：Astronomy Engine リアルタイム天体ホロスコープ解析 -->
+      <section class="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold flex items-center gap-2 text-amber-300">
+              <i class="fa-solid fa-star-and-crescent"></i>
+              <span>リアルタイム天文計算 (Astronomy Engine)</span>
+            </h2>
+            <button type="button" onclick="updateAstroData()" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">
+              <i class="fa-solid fa-rotate mr-1"></i>再計算
+            </button>
+          </div>
+
+          <!-- ボイドタイム・主要アラートバナー -->
+          <div id="void-status-card" class="mb-4 p-3 rounded-xl bg-indigo-950/60 border border-indigo-500/30 flex items-center justify-between">
+            <div>
+              <div class="text-xs text-slate-400">月のボイドタイム (Void of Course)</div>
+              <div id="void-status-text" class="text-sm font-bold text-emerald-400 mt-0.5">計算中...</div>
+            </div>
+            <div id="void-badge" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300">
+              正常進行
+            </div>
+          </div>
+
+          <!-- 天体ポジション一覧 -->
+          <div class="grid grid-cols-2 gap-2.5 text-xs" id="astro-grid">
+            <!-- JSで動的生成 -->
+          </div>
+        </div>
+
+        <!-- 主要アスペクト（月×主要天体） -->
+        <div class="mt-4 pt-3 border-t border-slate-800">
+          <div class="text-xs font-semibold text-slate-400 mb-2">現在の有効アスペクト（オーブ6°以内）</div>
+          <div id="aspects-list" class="flex flex-wrap gap-1.5 text-xs">
+            <!-- JSで動的生成 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 右：プライスアクション＆テクニカル特徴量 -->
+      <section class="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col justify-between">
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="text-base font-bold flex items-center gap-2 text-indigo-300">
+              <i class="fa-solid fa-chart-line"></i>
+              <span>テクニカル波形 & 特徴量抽出</span>
+            </h2>
+            <div class="flex items-center gap-3 text-xs">
+              <span id="data-source-label" class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">シミュレーション波形</span>
+              <span id="current-price-display" class="font-mono text-base font-bold text-white">153.450</span>
+            </div>
+          </div>
+
+          <!-- レスポンシブCanvasチャート -->
+          <div class="relative w-full h-48 bg-cosmic-950/90 rounded-xl border border-slate-800 overflow-hidden mb-4">
+            <canvas id="fx-canvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+        <!-- 自動抽出されたテクニカル指標バッジ -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs" id="tech-metrics-grid">
+          <!-- JSで動的生成 -->
+        </div>
+      </section>
+    </div>
+
+    <!-- 総合判定ダッシュボード（8時間軸一覧） -->
+    <section class="glass-card rounded-2xl p-5 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-layer-group text-indigo-400"></i>
+            <span>8時間軸 AI総合判定ダッシュボード</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">時間軸ごとに「テクニカル・ニュース・天体サイクル」の重み付けを自動調整して算出</p>
+        </div>
+        <div id="overall-bias-badge" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300">
+          待機中（「総合予測を実行」を押してください）
+        </div>
+      </div>
+
+      <!-- 8時間軸カードグリッド -->
+      <div id="timeframes-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+        <!-- JSで初期プレースホルダー＆結果を描画 -->
+      </div>
+    </section>
+
+    <!-- 3つの根拠スコア＆詳細解説タブ -->
+    <section class="glass-card rounded-2xl p-5 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4 mb-5">
+        <div class="flex flex-wrap gap-2" role="tablist">
+          <button type="button" onclick="switchTab('tech')" id="tab-btn-tech"
+            class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white transition cursor-pointer">
+            <i class="fa-solid fa-chart-candlestick mr-1.5"></i>1. テクニカル根拠
+          </button>
+          <button type="button" onclick="switchTab('news')" id="tab-btn-news"
+            class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800/80 text-slate-400 hover:text-white transition cursor-pointer">
+            <i class="fa-solid fa-newspaper mr-1.5"></i>2. ニュース・指標根拠
+          </button>
+          <button type="button" onclick="switchTab('astro')" id="tab-btn-astro"
+            class="tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800/80 text-slate-400 hover:text-white transition cursor-pointer">
+            <i class="fa-solid fa-moon mr-1.5"></i>3. アストロ（星回り）根拠
+          </button>
+        </div>
+
+        <!-- 各根拠の信頼度・影響度スコアメーター -->
+        <div class="flex items-center gap-4 text-xs">
+          <div>
+            <span class="text-slate-400">テクニカル:</span>
+            <span id="score-tech" class="font-bold text-indigo-400 ml-1">--%</span>
+          </div>
+          <div>
+            <span class="text-slate-400">ニュース:</span>
+            <span id="score-news" class="font-bold text-emerald-400 ml-1">--%</span>
+          </div>
+          <div>
+            <span class="text-slate-400">アストロ:</span>
+            <span id="score-astro" class="font-bold text-amber-400 ml-1">--%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- タブコンテンツエリア -->
+      <div id="tab-content-area" class="min-h-[140px] text-sm leading-relaxed text-slate-200">
+        <div class="flex flex-col items-center justify-center py-8 text-slate-400 text-center">
+          <i class="fa-solid fa-sparkles text-2xl text-indigo-400 mb-2"></i>
+          <p>「総合予測を実行」ボタンを押すと、現在の星回りと相場データをもとに3つの視点から詳細レポートを生成します。</p>
+          <p class="text-xs text-slate-500 mt-1">※右上の「API連携設定」からGemini APIキーを入れるとAIによる高度な言語推論が有効になります（未設定でもローカル計算エンジンで動作します）。</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- API連携設定モーダル（ボタンから開く） -->
+  <div id="api-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card bg-cosmic-900 border border-indigo-500/40 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-plug text-amber-400"></i>
+          <span>外部API連携設定</span>
+        </h3>
+        <button id="close-api-modal-btn" type="button" class="text-slate-400 hover:text-white p-1">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-400 leading-relaxed">
+        入力されたAPIキーはお使いのブラウザ内（localStorage）にのみ保存され、外部サーバーへ送信されることはありません。
+      </p>
+
+      <div class="space-y-4">
+        <!-- Gemini API Key -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-semibold text-indigo-300">1. Google Gemini API キー（AI統合推論用）</label>
+            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="text-[11px] text-indigo-400 hover:underline">キーを取得 <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+          </div>
+          <div class="relative">
+            <input id="input-gemini-key" type="password" placeholder="AIzaSy..."
+              class="w-full bg-cosmic-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white pr-10 focus:outline-none focus:border-indigo-500" />
+            <button type="button" onclick="togglePasswordVisibility('input-gemini-key')" class="absolute right-3 top-2.5 text-slate-400 hover:text-white text-xs">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1">※設定すると、天文データ×テクニカル×ニュースをGemini 2.5 Flashが総合解析します。</p>
+        </div>
+
+        <!-- 為替データAPI (Twelve Data) -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-semibold text-emerald-300">2. Twelve Data API キー（リアルタイム為替足取得・任意）</label>
+            <a href="https://twelvedata.com/" target="_blank" rel="noopener" class="text-[11px] text-emerald-400 hover:underline">無料枠を取得 <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+          </div>
+          <div class="relative">
+            <input id="input-fx-key" type="password" placeholder="未入力の場合はデモ波形データを使用"
+              class="w-full bg-cosmic-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white pr-10 focus:outline-none focus:border-emerald-500" />
+            <button type="button" onclick="togglePasswordVisibility('input-fx-key')" class="absolute right-3 top-2.5 text-slate-400 hover:text-white text-xs">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- ニュースAPI (NewsAPI / Finnhub等) -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-xs font-semibold text-amber-300">3. Finnhub API キー（最新為替ニュース自動取得・任意）</label>
+            <a href="https://finnhub.io/" target="_blank" rel="noopener" class="text-[11px] text-amber-400 hover:underline">無料枠を取得 <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+          </div>
+          <div class="relative">
+            <input id="input-news-key" type="password" placeholder="未入力の場合は手動メモまたはAI知識補完を使用"
+              class="w-full bg-cosmic-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white pr-10 focus:outline-none focus:border-amber-500" />
+            <button type="button" onclick="togglePasswordVisibility('input-news-key')" class="absolute right-3 top-2.5 text-slate-400 hover:text-white text-xs">
+              <i class="fa-solid fa-eye"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between pt-3 border-t border-slate-800 gap-3">
+        <button type="button" id="clear-api-btn" class="px-3.5 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/60 text-rose-300 border border-rose-800/50 text-xs font-medium transition cursor-pointer">
+          キーをすべて削除
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" id="cancel-api-btn" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition cursor-pointer">
+            キャンセル
+          </button>
+          <button type="button" id="save-api-btn" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg transition cursor-pointer">
+            保存して反映
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- アプリケーションロジック -->
+  <script>
+    // ==========================================
+    // 1. 状態管理 & 定数定義
+    // ==========================================
+    const STORAGE_KEYS = {
+      GEMINI: 'astrofx_gemini_api_key',
+      FX: 'astrofx_twelvedata_api_key',
+      NEWS: 'astrofx_finnhub_api_key'
+    };
+
+    const TIMEFRAMES = [
+      { id: '5m', label: '5分足', minutes: 5, category: '超短期', weightDesc: '短期RSI・ボイド警戒' },
+      { id: '10m', label: '10分足', minutes: 10, category: '超短期', weightDesc: '直近モメンタム・ASC' },
+      { id: '30m', label: '30分足', minutes: 30, category: '超短期', weightDesc: 'ボイドタイム・指標初動' },
+      { id: '1h', label: '1時間足', minutes: 60, category: '中期', weightDesc: 'チャート形状・月アスペクト' },
+      { id: '3h', label: '3時間足', minutes: 180, category: '中期', weightDesc: '市場セッション・月角度' },
+      { id: '6h', label: '6時間足', minutes: 360, category: '中期', weightDesc: '中波トレンド・主要星回り' },
+      { id: '12h', label: '12時間足', minutes: 720, category: '長期', weightDesc: '4H/日足線・水星逆行' },
+      { id: '24h', label: '24時間足', minutes: 1440, category: '長期', weightDesc: '日足基調・太陽度数/月相' }
+    ];
+
+    let appState = {
+      astro: null,
+      technical: null,
+      candles: [],
+      demoScenario: 'double_top',
+      predictionResult: null,
+      activeTab: 'tech',
+      fetchedNewsHeadlines: [],
+      alarms: {} // { '30m': { label, targetTime, intervalId } }
+    };
+
+    // ==========================================
+    // 2. トースト通知 & API設定モーダル & バッジ更新
+    // ==========================================
+    let toastTimeout = null;
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-box');
+      const icon = document.getElementById('toast-icon');
+      const text = document.getElementById('toast-message');
+      if (!box || !icon || !text) return;
+
+      text.textContent = msg;
+      box.classList.remove('hidden', 'border-indigo-500', 'border-emerald-500', 'border-amber-500', 'border-rose-500');
+      icon.className = 'fa-solid mt-0.5 ';
+
+      if (type === 'success') {
+        box.classList.add('border-emerald-500');
+        icon.classList.add('fa-circle-check', 'text-emerald-400');
+      } else if (type === 'warn') {
+        box.classList.add('border-amber-500');
+        icon.classList.add('fa-triangle-exclamation', 'text-amber-400');
+      } else if (type === 'error') {
+        box.classList.add('border-rose-500');
+        icon.classList.add('fa-circle-xmark', 'text-rose-400');
+      } else {
+        box.classList.add('border-indigo-500');
+        icon.classList.add('fa-circle-info', 'text-indigo-400');
+      }
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(hideToast, 4500);
+    }
+
+    function hideToast() {
+      const box = document.getElementById('toast-box');
+      if (box) box.classList.add('hidden');
+    }
+
+    function updateApiBadges() {
+      const hasGemini = Boolean(localStorage.getItem(STORAGE_KEYS.GEMINI));
+      const hasFx = Boolean(localStorage.getItem(STORAGE_KEYS.FX));
+      const hasNews = Boolean(localStorage.getItem(STORAGE_KEYS.NEWS));
+
+      const bGemini = document.getElementById('badge-gemini');
+      const bFx = document.getElementById('badge-fx');
+      const bNews = document.getElementById('badge-news');
+
+      if (bGemini) {
+        bGemini.innerHTML = hasGemini
+          ? `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Gemini: 連携済`
+          : `<span class="w-2 h-2 rounded-full bg-slate-500"></span> Gemini: 未設定`;
+        bGemini.className = `px-2.5 py-1 rounded-full border flex items-center gap-1.5 ${hasGemini ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/40' : 'bg-slate-800 text-slate-400 border-slate-700'}`;
+      }
+
+      if (bFx) {
+        bFx.innerHTML = hasFx
+          ? `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> 為替: TwelveData`
+          : `<span class="w-2 h-2 rounded-full bg-amber-500"></span> 為替: デモモード`;
+        bFx.className = `px-2.5 py-1 rounded-full border flex items-center gap-1.5 ${hasFx ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/40' : 'bg-slate-800 text-slate-400 border-slate-700'}`;
+      }
+
+      if (bNews) {
+        bNews.innerHTML = hasNews
+          ? `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> ニュース: Finnhub`
+          : `<span class="w-2 h-2 rounded-full bg-slate-500"></span> ニュース: 手動/補完`;
+        bNews.className = `px-2.5 py-1 rounded-full border flex items-center gap-1.5 ${hasNews ? 'bg-emerald-950/50 text-emerald-300 border-emerald-500/40' : 'bg-slate-800 text-slate-400 border-slate-700'}`;
+      }
+    }
+
+    // API設定モーダル開閉・保存
+    const apiModal = document.getElementById('api-modal');
+    document.getElementById('open-api-modal-btn').addEventListener('click', () => {
+      document.getElementById('input-gemini-key').value = localStorage.getItem(STORAGE_KEYS.GEMINI) || '';
+      document.getElementById('input-fx-key').value = localStorage.getItem(STORAGE_KEYS.FX) || '';
+      document.getElementById('input-news-key').value = localStorage.getItem(STORAGE_KEYS.NEWS) || '';
+      apiModal.classList.remove('hidden');
+    });
+
+    function closeApiModal() {
+      apiModal.classList.add('hidden');
+    }
+
+    document.getElementById('close-api-modal-btn').addEventListener('click', closeApiModal);
+    document.getElementById('cancel-api-btn').addEventListener('click', closeApiModal);
+
+    document.getElementById('save-api-btn').addEventListener('click', () => {
+      const gKey = document.getElementById('input-gemini-key').value.trim();
+      const fKey = document.getElementById('input-fx-key').value.trim();
+      const nKey = document.getElementById('input-news-key').value.trim();
+
+      if (gKey) localStorage.setItem(STORAGE_KEYS.GEMINI, gKey);
+      else localStorage.removeItem(STORAGE_KEYS.GEMINI);
+
+      if (fKey) localStorage.setItem(STORAGE_KEYS.FX, fKey);
+      else localStorage.removeItem(STORAGE_KEYS.FX);
+
+      if (nKey) localStorage.setItem(STORAGE_KEYS.NEWS, nKey);
+      else localStorage.removeItem(STORAGE_KEYS.NEWS);
+
+      updateApiBadges();
+      closeApiModal();
+      showToast('API連携設定をブラウザに保存しました！', 'success');
+      fetchOrGenerateMarketData();
+    });
+
+    document.getElementById('clear-api-btn').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEYS.GEMINI);
+      localStorage.removeItem(STORAGE_KEYS.FX);
+      localStorage.removeItem(STORAGE_KEYS.NEWS);
+      document.getElementById('input-gemini-key').value = '';
+      document.getElementById('input-fx-key').value = '';
+      document.getElementById('input-news-key').value = '';
+      updateApiBadges();
+      closeApiModal();
+      showToast('保存されていたAPIキーをすべて削除しました。', 'info');
+    });
+
+    function togglePasswordVisibility(inputId) {
+      const el = document.getElementById(inputId);
+      el.type = el.type === 'password' ? 'text' : 'password';
+    }
+
+    // ==========================================
+    // 2.5 時間軸アラーム（タイマーお知らせ）機能
+    // ==========================================
+    function playChimeSound() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.14);
+          gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.55);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.14);
+          osc.stop(ctx.currentTime + i * 0.14 + 0.6);
+        });
+      } catch (e) {
+        console.warn('Web Audio API not supported:', e);
+      }
+    }
+
+    function testAlarmSound() {
+      playChimeSound();
+      showToast('🔔 アラーム通知音のテスト再生です！', 'info');
+    }
+
+    function toggleTimeframeAlarm(tfId) {
+      if (appState.alarms[tfId]) {
+        clearInterval(appState.alarms[tfId].intervalId);
+        delete appState.alarms[tfId];
+        renderActiveAlarmsBar();
+        refreshTimeframeCards();
+        showToast('タイマーを解除しました。', 'info');
+        return;
+      }
+
+      const tfMeta = TIMEFRAMES.find(x => x.id === tfId);
+      if (!tfMeta) return;
+
+      // ブラウザ通知権限のリクエスト（対応環境のみ）
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+
+      const targetTime = Date.now() + tfMeta.minutes * 60 * 1000;
+      const intervalId = setInterval(() => {
+        const remaining = targetTime - Date.now();
+        if (remaining <= 0) {
+          clearInterval(intervalId);
+          delete appState.alarms[tfId];
+          renderActiveAlarmsBar();
+          refreshTimeframeCards();
+          triggerAlarmAlert(tfMeta);
+        } else {
+          updateAlarmCountdownUI(tfId, remaining);
+        }
+      }, 1000);
+
+      appState.alarms[tfId] = {
+        label: tfMeta.label,
+        targetTime,
+        intervalId
+      };
+
+      renderActiveAlarmsBar();
+      refreshTimeframeCards();
+      showToast(`⏰ ${tfMeta.label}後にお知らせタイマーをセットしました！`, 'success');
+    }
+
+    function triggerAlarmAlert(tfMeta) {
+      playChimeSound();
+      const autoRepredict = document.getElementById('auto-repredict-checkbox')?.checked;
+      showToast(`⏰ 【${tfMeta.label}経過】判定時間が到来しました！${autoRepredict ? '最新の星回りで再予測を実行します...' : ''}`, 'warn');
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(`AstroFX AI - ${tfMeta.label}タイマー到来`, {
+            body: `設定した${tfMeta.label}が経過しました。最新の相場と星回りを確認しましょう。`
+          });
+        } catch (e) {}
+      }
+
+      if (autoRepredict) {
+        runFullPrediction();
+      }
+    }
+
+    function formatRemainingTime(ms) {
+      const totalSec = Math.max(0, Math.ceil(ms / 1000));
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      if (hrs > 0) {
+        return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function updateAlarmCountdownUI(tfId, remainingMs) {
+      const el = document.getElementById(`alarm-countdown-${tfId}`);
+      if (el) {
+        el.textContent = formatRemainingTime(remainingMs);
+      }
+    }
+
+    function renderActiveAlarmsBar() {
+      const bar = document.getElementById('active-alarms-bar');
+      const container = document.getElementById('alarms-list-container');
+      const keys = Object.keys(appState.alarms);
+
+      if (keys.length === 0) {
+        bar.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      container.innerHTML = keys.map(tfId => {
+        const alarm = appState.alarms[tfId];
+        const rem = Math.max(0, alarm.targetTime - Date.now());
+        return `
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-xs text-amber-200">
+            <span class="font-bold">${alarm.label}</span>
+            <span id="alarm-countdown-${tfId}" class="font-mono font-bold text-white">${formatRemainingTime(rem)}</span>
+            <button type="button" onclick="toggleTimeframeAlarm('${tfId}')" class="text-amber-300 hover:text-white ml-1" title="解除">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==========================================
+    // 3. Astronomy Engine による純粋天文計算
+    // ==========================================
+    const ZODIAC_SIGNS = [
+      { name: '牡羊座', symbol: '♈' }, { name: '牡牛座', symbol: '♉' },
+      { name: '双子座', symbol: '♊' }, { name: '蟹座', symbol: '♋' },
+      { name: '獅子座', symbol: '♌' }, { name: '乙女座', symbol: '♍' },
+      { name: '天秤座', symbol: '♎' }, { name: '蠍座', symbol: '♏' },
+      { name: '射手座', symbol: '♐' }, { name: '山羊座', symbol: '♑' },
+      { name: '水瓶座', symbol: '♒' }, { name: '魚座', symbol: '♓' }
+    ];
+
+    function getZodiacInfo(eclipticLon) {
+      const norm = ((eclipticLon % 360) + 360) % 360;
+      const idx = Math.floor(norm / 30);
+      const deg = (norm % 30).toFixed(1);
+      return { ...ZODIAC_SIGNS[idx], degree: deg, totalLon: norm };
+    }
+
+    // 天体の地心黄経を取得
+    function getPlanetEclipticLon(bodyName, date) {
+      if (bodyName === 'Sun') {
+        return Astronomy.SunPosition(date).elon;
+      }
+      if (bodyName === 'Moon') {
+        return Astronomy.EclipticGeoMoon(date).lon;
+      }
+      const vec = Astronomy.GeoVector(bodyName, date, true);
+      const ecl = Astronomy.Ecliptic(vec);
+      return ecl.elon;
+    }
+
+    // アセンダント（ASC）の計算
+    function calculateAscendant(date, latDeg, lonDeg) {
+      const gmstHours = Astronomy.SiderealTime(date);
+      const lstHours = (gmstHours + lonDeg / 15.0 + 24) % 24;
+      const ramcRad = (lstHours * 15.0) * Math.PI / 180.0;
+      const epsRad = 23.4392911 * Math.PI / 180.0; // 黄道傾斜角
+      const latRad = latDeg * Math.PI / 180.0;
+
+      const y = Math.cos(ramcRad);
+      const x = -(Math.sin(ramcRad) * Math.cos(epsRad) + Math.tan(latRad) * Math.sin(epsRad));
+      let ascRad = Math.atan2(y, x);
+      let ascDeg = (ascRad * 180.0 / Math.PI + 360) % 360;
+      return getZodiacInfo(ascDeg);
+    }
+
+    // 逆行判定（現在と6時間前の黄経差で判定）
+    function isRetrograde(bodyName, date) {
+      const past = new Date(date.getTime() - 6 * 3600 * 1000);
+      const lonNow = getPlanetEclipticLon(bodyName, date);
+      const lonPast = getPlanetEclipticLon(bodyName, past);
+      let diff = lonNow - lonPast;
+      if (diff < -180) diff += 360;
+      if (diff > 180) diff -= 360;
+      return diff < 0;
+    }
+
+    // 月のボイドタイム簡易判定（次のサインに入るまでに主要アスペクト(0,60,90,120,180)を作るかスキャン）
+    function checkVoidOfCourse(date) {
+      const moonNow = getPlanetEclipticLon('Moon', date);
+      const currentSignIdx = Math.floor((((moonNow % 360) + 360) % 360) / 30);
+      const planets = ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'];
+      const majorAngles = [0, 60, 90, 120, 180];
+
+      // 最大60時間先まで15分刻みでスキャン
+      for (let mins = 15; mins <= 3600; mins += 15) {
+        const futureDate = new Date(date.getTime() + mins * 60 * 1000);
+        const fMoonLon = getPlanetEclipticLon('Moon', futureDate);
+        const fSignIdx = Math.floor((((fMoonLon % 360) + 360) % 360) / 30);
+
+        // サインが変わったらボイド終了
+        if (fSignIdx !== currentSignIdx) {
+          return {
+            isVoid: true,
+            reason: `次の星座(${ZODIAC_SIGNS[fSignIdx].name})移動まで主要アスペクトなし（残り約${(mins / 60).toFixed(1)}時間）`
+          };
+        }
+
+        // 主要天体と正確なアスペクト(±0.45度以内)を作るかチェック
+        for (const p of planets) {
+          const pLon = getPlanetEclipticLon(p, futureDate);
+          let diff = Math.abs(fMoonLon - pLon);
+          if (diff > 180) diff = 360 - diff;
+          for (const angle of majorAngles) {
+            if (Math.abs(diff - angle) < 0.45) {
+              return {
+                isVoid: false,
+                reason: `約${(mins / 60).toFixed(1)}時間後に月×${p}(${angle}°)形成予定`
+              };
+            }
+          }
+        }
+      }
+      return { isVoid: false, reason: '通常運行' };
+    }
+
+    function updateAstroData() {
+      if (typeof Astronomy === 'undefined') {
+        document.getElementById('void-status-text').textContent = '天文ライブラリ読込エラー（再読込してください）';
+        return;
+      }
+
+      const now = new Date();
+      document.getElementById('current-clock').textContent = `計算基準時刻: ${now.toLocaleString('ja-JP')}`;
+
+      const locVal = document.getElementById('location-select').value.split(',');
+      const lat = parseFloat(locVal[0]);
+      const lon = parseFloat(locVal[1]);
+
+      const sunLon = getPlanetEclipticLon('Sun', now);
+      const moonLon = getPlanetEclipticLon('Moon', now);
+      const mercuryLon = getPlanetEclipticLon('Mercury', now);
+      const venusLon = getPlanetEclipticLon('Venus', now);
+      const marsLon = getPlanetEclipticLon('Mars', now);
+      const jupiterLon = getPlanetEclipticLon('Jupiter', now);
+      const saturnLon = getPlanetEclipticLon('Saturn', now);
+      const uranusLon = getPlanetEclipticLon('Uranus', now);
+
+      const sunSign = getZodiacInfo(sunLon);
+      const moonSign = getZodiacInfo(moonLon);
+      const ascSign = calculateAscendant(now, lat, lon);
+      const mercuryRx = isRetrograde('Mercury', now);
+      const voidInfo = checkVoidOfCourse(now);
+
+      // 月相（ルネーション）計算
+      const moonPhaseAngle = Astronomy.MoonPhase(now); // 0=新月, 90=上弦, 180=満月, 270=下弦
+      let phaseName = '新月期（始動）';
+      if (moonPhaseAngle >= 45 && moonPhaseAngle < 135) phaseName = '上弦期（拡大・押し目）';
+      else if (moonPhaseAngle >= 135 && moonPhaseAngle < 225) phaseName = '満月期（ピーク・転換警戒）';
+      else if (moonPhaseAngle >= 225 && moonPhaseAngle < 315) phaseName = '下弦期（調整・手仕舞い）';
+
+      // アスペクト計算（月と主要天体）
+      const bodies = [
+        { name: '太陽', lon: sunLon },
+        { name: '水星', lon: mercuryLon },
+        { name: '金星', lon: venusLon },
+        { name: '火星', lon: marsLon },
+        { name: '木星', lon: jupiterLon },
+        { name: '土星', lon: saturnLon },
+        { name: '天王星', lon: uranusLon }
+      ];
+      const aspectDefs = [
+        { deg: 0, label: '0° 合 (強調)', type: 'neutral' },
+        { deg: 60, label: '60° ソフト', type: 'harmonious' },
+        { deg: 90, label: '90° ハード (波乱)', type: 'tense' },
+        { deg: 120, label: '120° トライン (順調)', type: 'harmonious' },
+        { deg: 180, label: '180° 衝 (緊張・反転)', type: 'tense' }
+      ];
+
+      const activeAspects = [];
+      bodies.forEach(b => {
+        let diff = Math.abs(moonLon - b.lon);
+        if (diff > 180) diff = 360 - diff;
+        aspectDefs.forEach(asp => {
+          const orb = Math.abs(diff - asp.deg);
+          if (orb <= 6.0) {
+            activeAspects.push({
+              pair: `月 × ${b.name}`,
+              label: asp.label,
+              orb: orb.toFixed(1),
+              type: asp.type
+            });
+          }
+        });
+      });
+
+      appState.astro = {
+        timestamp: now.toISOString(),
+        sun: `${sunSign.symbol}${sunSign.name} ${sunSign.degree}°`,
+        moon: `${moonSign.symbol}${moonSign.name} ${moonSign.degree}°`,
+        asc: `${ascSign.symbol}${ascSign.name} ${ascSign.degree}°`,
+        moonPhaseAngle: moonPhaseAngle.toFixed(1),
+        phaseName,
+        mercuryRx,
+        voidInfo,
+        activeAspects
+      };
+
+      renderAstroUI();
+    }
+
+    function renderAstroUI() {
+      const a = appState.astro;
+      if (!a) return;
+
+      // ボイドカード更新
+      const voidCard = document.getElementById('void-status-card');
+      const voidText = document.getElementById('void-status-text');
+      const voidBadge = document.getElementById('void-badge');
+
+      if (a.voidInfo.isVoid) {
+        voidCard.className = 'mb-4 p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 flex items-center justify-between';
+        voidText.className = 'text-xs sm:text-sm font-bold text-rose-300 mt-0.5';
+        voidText.textContent = a.voidInfo.reason;
+        voidBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/20 text-rose-300 shrink-0 ml-2';
+        voidBadge.textContent = 'ボイド警戒';
+      } else {
+        voidCard.className = 'mb-4 p-3 rounded-xl bg-indigo-950/60 border border-indigo-500/30 flex items-center justify-between';
+        voidText.className = 'text-xs sm:text-sm font-bold text-emerald-300 mt-0.5';
+        voidText.textContent = a.voidInfo.reason;
+        voidBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/20 text-emerald-300 shrink-0 ml-2';
+        voidBadge.textContent = '有効時間帯';
+      }
+
+      // 天体グリッド
+      const grid = document.getElementById('astro-grid');
+      grid.innerHTML = `
+        <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800">
+          <div class="text-slate-400 text-[11px]">太陽（日足テーマ）</div>
+          <div class="font-bold text-amber-300 mt-0.5">${a.sun}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800">
+          <div class="text-slate-400 text-[11px]">月（日中バイオリズム）</div>
+          <div class="font-bold text-indigo-300 mt-0.5">${a.moon}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800">
+          <div class="text-slate-400 text-[11px]">アセンダント（市場の空気）</div>
+          <div class="font-bold text-sky-300 mt-0.5">${a.asc}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800">
+          <div class="text-slate-400 text-[11px]">月相 & 水星状態</div>
+          <div class="font-bold text-slate-200 mt-0.5">${a.phaseName.split('（')[0]} / ${a.mercuryRx ? '<span class="text-rose-400">水星逆行中</span>' : '<span class="text-emerald-400">水星順行</span>'}</div>
+        </div>
+      `;
+
+      // アスペクト一覧
+      const aspList = document.getElementById('aspects-list');
+      if (a.activeAspects.length === 0) {
+        aspList.innerHTML = `<span class="text-slate-500">現在、月のタイトな主要アスペクトはありません。</span>`;
+      } else {
+        aspList.innerHTML = a.activeAspects.map(asp => {
+          const colorCls = asp.type === 'tense'
+            ? 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+            : asp.type === 'harmonious'
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+              : 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+          return `<span class="px-2.5 py-1 rounded-lg border ${colorCls}">${asp.pair} ${asp.label} (差${asp.orb}°)</span>`;
+        }).join('');
+      }
+    }
+
+    // ==========================================
+    // 4. 為替波形データ生成・API取得 & テクニカル特徴量抽出
+    // ==========================================
+    function applyDemoScenario(scenario) {
+      appState.demoScenario = scenario;
+      fetchOrGenerateMarketData();
+      showToast('デモ相場シナリオを切り替えました。', 'info');
+    }
+
+    async function fetchOrGenerateMarketData() {
+      const pair = document.getElementById('pair-select').value;
+      const fxKey = localStorage.getItem(STORAGE_KEYS.FX);
+      const sourceLabel = document.getElementById('data-source-label');
+
+      // Twelve Data APIキーが設定されている場合はリアルデータ取得を試行
+      if (fxKey) {
+        try {
+          sourceLabel.textContent = 'Twelve Data 取得中...';
+          const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(pair)}&interval=1h&outputsize=48&apikey=${encodeURIComponent(fxKey)}`;
+          const res = await fetch(url);
+          const data = await res.json();
+          if (data.values && Array.isArray(data.values)) {
+            const candles = data.values.reverse().map(v => ({
+              open: parseFloat(v.open),
+              high: parseFloat(v.high),
+              low: parseFloat(v.low),
+              close: parseFloat(v.close)
+            }));
+            appState.candles = candles;
+            sourceLabel.textContent = 'Twelve Data リアル1H足';
+            sourceLabel.className = 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+            analyzeTechnicals();
+            drawChart();
+            return;
+          } else {
+            showToast('Twelve Data APIの応答が不正のためデモ波形にフォールバックしました。', 'warn');
+          }
+        } catch (e) {
+          showToast('為替API通信エラーのためデモ波形を使用します。', 'warn');
+        }
+      }
+
+      // デモ波形生成
+      sourceLabel.textContent = `デモ波形 (${appState.demoScenario})`;
+      sourceLabel.className = 'px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30';
+      appState.candles = generateMockCandles(pair, appState.demoScenario);
+      analyzeTechnicals();
+      drawChart();
+    }
+
+    function generateMockCandles(pair, scenario) {
+      const baseMap = {
+        'USD/JPY': 153.20,
+        'EUR/USD': 1.0840,
+        'GBP/JPY': 194.50,
+        'EUR/JPY': 165.80,
+        'XAU/USD': 2650.0
+      };
+      const stepMap = {
+        'USD/JPY': 0.12,
+        'EUR/USD': 0.0012,
+        'GBP/JPY': 0.18,
+        'EUR/JPY': 0.15,
+        'XAU/USD': 3.5
+      };
+
+      let price = baseMap[pair] || 150.0;
+      const step = stepMap[pair] || 0.1;
+      const candles = [];
+
+      for (let i = 0; i < 48; i++) {
+        let drift = 0;
+        if (scenario === 'double_top') {
+          if (i < 28) drift = step * 0.45;
+          else if (i < 36) drift = -step * 0.35;
+          else if (i < 43) drift = step * 0.42;
+          else drift = -step * 0.55;
+        } else if (scenario === 'strong_uptrend') {
+          drift = step * 0.38;
+        } else {
+          drift = Math.sin(i * 0.6) * step * 0.4;
+        }
+
+        const noise = (Math.sin(i * 1.9) * 0.5) * step;
+        const open = price;
+        const close = open + drift + noise;
+        const high = Math.max(open, close) + Math.abs(noise) * 0.7 + step * 0.15;
+        const low = Math.min(open, close) - Math.abs(noise) * 0.7 - step * 0.15;
+        candles.push({ open, high, low, close });
+        price = close;
+      }
+      return candles;
+    }
+
+    function analyzeTechnicals() {
+      const c = appState.candles;
+      if (!c || c.length < 20) return;
+
+      const pair = document.getElementById('pair-select').value;
+      const decimals = pair.includes('JPY') ? 3 : pair.includes('XAU') ? 2 : 5;
+      const latest = c[c.length - 1];
+
+      const slice20 = c.slice(-20);
+      const sma20 = slice20.reduce((sum, x) => sum + x.close, 0) / 20;
+      const prevSlice20 = c.slice(-21, -1);
+      const prevSma20 = prevSlice20.reduce((sum, x) => sum + x.close, 0) / 20;
+      const smaSlope = sma20 > prevSma20 ? '上向き (上昇基調)' : '下向き (下降基調)';
+
+      let gains = 0, losses = 0;
+      for (let i = c.length - 14; i < c.length; i++) {
+        const diff = c[i].close - c[i - 1].close;
+        if (diff >= 0) gains += diff;
+        else losses -= diff;
+      }
+      const rs = losses === 0 ? 100 : gains / losses;
+      const rsi = 100 - (100 / (1 + rs));
+
+      const highs = c.map(x => x.high);
+      const maxHigh = Math.max(...highs);
+      const minLow = Math.min(...c.map(x => x.low));
+      const distFromHighPct = ((maxHigh - latest.close) / (maxHigh - minLow)) * 100;
+
+      let patternNote = 'トレンド継続波動';
+      if (appState.demoScenario === 'double_top' || (distFromHighPct > 12 && distFromHighPct < 38 && latest.close < sma20)) {
+        patternNote = '1Hダブルトップ警戒・ネックライン意識';
+      } else if (rsi > 68) {
+        patternNote = '高値ブレイク・短期過熱感あり';
+      } else if (rsi < 32) {
+        patternNote = '売られすぎ水準・自律反発警戒';
+      }
+
+      document.getElementById('current-price-display').textContent = latest.close.toFixed(decimals);
+
+      appState.technical = {
+        pair,
+        price: latest.close.toFixed(decimals),
+        sma20: sma20.toFixed(decimals),
+        smaSlope,
+        rsi: rsi.toFixed(1),
+        patternNote
+      };
+
+      const techGrid = document.getElementById('tech-metrics-grid');
+      techGrid.innerHTML = `
+        <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800">
+          <div class="text-slate-400 text-[11px]">SMA20 傾き</div>
+          <div class="font-bold ${sma20 > prevSma20 ? 'text-emerald-400' : 'text-rose-400'} mt-0.5">${smaSlope}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800">
+          <div class="text-slate-400 text-[11px]">RSI (14)</div>
+          <div class="font-bold ${rsi > 70 ? 'text-rose-400' : rsi < 30 ? 'text-emerald-400' : 'text-indigo-300'} mt-0.5">${rsi.toFixed(1)}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800 col-span-2">
+          <div class="text-slate-400 text-[11px]">自動抽出チャート形状</div>
+          <div class="font-bold text-amber-300 mt-0.5">${patternNote}</div>
+        </div>
+      `;
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById('fx-canvas');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const candles = appState.candles;
+      if (!candles || candles.length === 0) return;
+
+      const pad = 16;
+      const maxP = Math.max(...candles.map(c => c.high));
+      const minP = Math.min(...candles.map(c => c.low));
+      const range = maxP - minP || 1;
+
+      const toY = (val) => h - pad - ((val - minP) / range) * (h - pad * 2);
+      const stepX = (w - pad * 2) / candles.length;
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      candles.forEach((c, idx) => {
+        if (idx < 19) return;
+        const avg = candles.slice(idx - 19, idx + 1).reduce((s, x) => s + x.close, 0) / 20;
+        const x = pad + idx * stepX + stepX / 2;
+        const y = toY(avg);
+        if (idx === 19) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      candles.forEach((c, idx) => {
+        const x = pad + idx * stepX + stepX / 2;
+        const isBull = c.close >= c.open;
+        ctx.strokeStyle = isBull ? '#34d399' : '#fb7185';
+        ctx.fillStyle = isBull ? '#34d399' : '#fb7185';
+
+        ctx.beginPath();
+        ctx.moveTo(x, toY(c.high));
+        ctx.lineTo(x, toY(c.low));
+        ctx.stroke();
+
+        const bodyTop = toY(Math.max(c.open, c.close));
+        const bodyBot = toY(Math.min(c.open, c.close));
+        const bodyH = Math.max(2, bodyBot - bodyTop);
+        const bodyW = Math.max(3, stepX * 0.6);
+        ctx.fillRect(x - bodyW / 2, bodyTop, bodyW, bodyH);
+      });
+    }
+
+    window.addEventListener('resize', drawChart);
+
+    // ==========================================
+    // 4.5 Finnhub ニュースAPI 自動取得
+    // ==========================================
+    async function fetchLatestFinnhubNews(manualTrigger = false) {
+      const newsKey = localStorage.getItem(STORAGE_KEYS.NEWS);
+      if (!newsKey) {
+        if (manualTrigger) {
+          showToast('Finnhub APIキーが未設定です。右上の「API連携設定」から登録できます。', 'warn');
+        }
+        return [];
+      }
+
+      try {
+        if (manualTrigger) showToast('Finnhubから最新の為替・金融ニュースを取得中...', 'info');
+        const url = `https://finnhub.io/api/v1/news?category=forex&token=${encodeURIComponent(newsKey)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (Array.isArray(data) && data.length > 0) {
+          const topHeadlines = data.slice(0, 5).map(item => `・${item.headline} (${item.source})`);
+          appState.fetchedNewsHeadlines = topHeadlines;
+
+          const inputEl = document.getElementById('news-input');
+          if (!inputEl.value.trim()) {
+            inputEl.value = `[Finnhub自動取得] ${data[0].headline}`;
+          }
+          if (manualTrigger) {
+            showToast(`最新ニュース ${topHeadlines.length}件を取得しました！`, 'success');
+          }
+          return topHeadlines;
+        }
+      } catch (err) {
+        console.warn('Finnhub fetch error:', err);
+        if (manualTrigger) {
+          showToast('Finnhubニュースの取得に失敗しました（キーや通信状況を確認してください）。', 'error');
+        }
+      }
+      return [];
+    }
+
+    // ==========================================
+    // 5. Gemini API 連携 & 8時間軸総合予測エンジン
+    // ==========================================
+    document.getElementById('run-analysis-btn').addEventListener('click', runFullPrediction);
+
+    async function runFullPrediction() {
+      const btn = document.getElementById('run-analysis-btn');
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>解析中...</span>`;
+
+      updateAstroData();
+      await fetchOrGenerateMarketData();
+
+      const headlines = await fetchLatestFinnhubNews(false);
+
+      const geminiKey = localStorage.getItem(STORAGE_KEYS.GEMINI);
+      const userNews = document.getElementById('news-input').value.trim();
+      const combinedNewsContext = [
+        userNews ? `ユーザーメモ: ${userNews}` : '',
+        headlines.length > 0 ? `Finnhub最新為替ニュース:\n${headlines.join('\n')}` : ''
+      ].filter(Boolean).join('\n\n');
+
+      try {
+        if (geminiKey) {
+          const result = await callGeminiPrediction(geminiKey, combinedNewsContext);
+          appState.predictionResult = result;
+          showToast('Gemini AIによる8時間軸の統合分析が完了しました！', 'success');
+        } else {
+          appState.predictionResult = generateLocalFallbackPrediction(combinedNewsContext);
+          showToast('ローカル推論エンジンで判定しました（API設定でGemini AI解析が有効になります）。', 'info');
+        }
+        renderPredictionDashboard();
+      } catch (err) {
+        console.error(err);
+        appState.predictionResult = generateLocalFallbackPrediction(combinedNewsContext);
+        renderPredictionDashboard();
+        showToast('Gemini API呼び出しでエラーが発生したため、ローカルエンジンで算出しました。', 'warn');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i><span>総合予測を実行</span>`;
+      }
+    }
+
+    async function callGeminiPrediction(apiKey, combinedNewsContext) {
+      const a = appState.astro;
+      const t = appState.technical;
+
+      const systemPrompt = `あなたは金融テクニカル分析・ファンダメンタルズ・金融占星術（アストロロジー）を融合させたプロの為替ストラテジストです。
+提供されるリアルタイム天文データ、テクニカル特徴量、ニュースメモをもとに、8つの時間軸（5分〜24時間）それぞれの方向性（UP / DOWN / NEUTRAL）と確信度（50〜85%）、短い理由、および3つの根拠スコアと詳細解説をJSON形式で出力してください。
+
+【時間軸ごとの重み付けルール】
+- 超短期（5m, 10m, 30m）: 短期RSIの過熱感、ボイドタイム中の騙し警戒、アセンダント（ASC）の空気感を重視。ボイド中はNEUTRAL（様子見）寄りにする。
+- 中期（1h, 3h, 6h）: チャート形状（ダブルトップ等）と、月×主要天体のアスペクト（90°/180°は荒れ・反転、120°はトレンド伸長）を重視。
+- 長期（12h, 24h）: SMA20の向き、太陽のサインテーマ、月相（新月・満月サイクル）、水星逆行（レンジ・迷走警戒）を重視。`;
+
+      const userQuery = `
+通貨ペア: ${t.pair} (現在レート: ${t.price})
+【テクニカル特徴量】
+- 1H SMA20: ${t.sma20} (${t.smaSlope})
+- RSI(14): ${t.rsi}
+- チャート形状判定: ${t.patternNote}
+
+【天文データ (Astronomy Engine算出)】
+- 太陽: ${a.sun}
+- 月: ${a.moon}
+- アセンダント(ASC): ${a.asc}
+- 月相サイクル: ${a.phaseName} (位相角 ${a.moonPhaseAngle}°)
+- ボイドタイム状態: ${a.voidInfo.isVoid ? '現在ボイドタイム中 (' + a.voidInfo.reason + ')' : 'ボイド外 (' + a.voidInfo.reason + ')'}
+- 水星逆行: ${a.mercuryRx ? '逆行中（迷走注意）' : '順行'}
+- 有効アスペクト: ${a.activeAspects.map(x => `${x.pair} ${x.label}`).join(', ') || 'なし'}
+
+【直近ニュース・指標データ】
+${combinedNewsContext || '特段の突発ニュース入力なし（現在の地合いとテクニカル・天体サイクルを中心に判断）'}
+`;
+
+      const payload = {
+        contents: [{ parts: [{ text: userQuery }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              overallBias: { type: "STRING" },
+              scores: {
+                type: "OBJECT",
+                properties: {
+                  technical: { type: "INTEGER" },
+                  news: { type: "INTEGER" },
+                  astro: { type: "INTEGER" }
+                },
+                required: ["technical", "news", "astro"]
+              },
+              explanations: {
+                type: "OBJECT",
+                properties: {
+                  technical: { type: "STRING" },
+                  news: { type: "STRING" },
+                  astro: { type: "STRING" }
+                },
+                required: ["technical", "news", "astro"]
+              },
+              timeframes: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    id: { type: "STRING" },
+                    direction: { type: "STRING", enum: ["UP", "DOWN", "NEUTRAL"] },
+                    confidence: { type: "INTEGER" },
+                    note: { type: "STRING" }
+                  },
+                  required: ["id", "direction", "confidence", "note"]
+                }
+              }
+            },
+            required: ["overallBias", "scores", "explanations", "timeframes"]
+          }
+        }
+      };
+
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) throw new Error('Empty AI response');
+      return JSON.parse(rawText);
+    }
+
+    // ローカル推論エンジン（API未設定時用）
+    function generateLocalFallbackPrediction(combinedNewsContext) {
+      const a = appState.astro;
+      const t = appState.technical;
+      const isUpTrend = t.smaSlope.includes('上向き');
+      const isDoubleTop = t.patternNote.includes('ダブルトップ');
+      const isVoid = a.voidInfo.isVoid;
+      const hasTenseAspect = a.activeAspects.some(x => x.type === 'tense');
+
+      const tfResults = TIMEFRAMES.map(tf => {
+        let dir = isUpTrend ? 'UP' : 'DOWN';
+        let conf = 62;
+        let note = isUpTrend ? 'SMA20上向き支持' : '戻り売り圧力継続';
+
+        if (tf.category === '超短期') {
+          if (isVoid) {
+            dir = 'NEUTRAL';
+            conf = 50;
+            note = 'ボイドタイム中の騙し警戒';
+          } else if (parseFloat(t.rsi) > 68) {
+            dir = 'DOWN';
+            conf = 61;
+            note = `RSI(${t.rsi})過熱の自律調整`;
+          } else {
+            note = `ASC${a.asc.slice(0, 3)}の短期波動`;
+          }
+        } else if (tf.category === '中期') {
+          if (isDoubleTop) {
+            dir = 'DOWN';
+            conf = 71;
+            note = '1Hダブルトップ形成警戒';
+          } else if (hasTenseAspect) {
+            dir = 'NEUTRAL';
+            conf = 53;
+            note = '月ハード角で上下波乱';
+          } else {
+            conf = 66;
+            note = '中期トレンド順行';
+          }
+        } else {
+          if (a.mercuryRx) {
+            dir = 'NEUTRAL';
+            conf = 54;
+            note = '水星逆行によるレンジ迷走';
+          } else {
+            dir = isUpTrend ? 'UP' : 'DOWN';
+            conf = 68;
+            note = `${a.phaseName.split('（')[0]}×日足基調`;
+          }
+        }
+        return { id: tf.id, direction: dir, confidence: conf, note };
+      });
+
+      return {
+        overallBias: isDoubleTop ? '短期調整・戻り売り警戒' : isUpTrend ? '押し目買い優位（ボイド注意）' : '様子見・レンジ想定',
+        scores: {
+          technical: isDoubleTop ? 76 : 68,
+          news: combinedNewsContext ? 74 : 52,
+          astro: isVoid || hasTenseAspect ? 74 : 64
+        },
+        explanations: {
+          technical: `現在レート ${t.price} に対し、1時間足SMA20（${t.sma20}）は${t.smaSlope}となっています。RSI(14)は ${t.rsi} で推移しており、波形パターンからは「${t.patternNote}」が検出されています。特に1〜6時間足では直近高値・安値のブレイク成否が分岐点になります。`,
+          news: combinedNewsContext
+            ? `取得・入力されたニュース情報（${combinedNewsContext.split('\n')[0]}）を織り込む展開です。短期足では材料への初期反応が出やすく、ロンドン・NY市場の参加者が増える時間帯に向けて方向感が試されます。`
+            : `現在、個別の突発ニュースメモは未入力です。主要な経済指標発表前はテクニカルの節目で一旦ポジション調整が入りやすいため、ロット管理を徹底してください。`,
+          astro: `太陽は${a.sun}に位置し、1日単位の基調を形成。月は${a.moon}（${a.phaseName}）にあり、日中のボラティリティを支配しています。${isVoid ? '【重要】現在は月のボイドタイム中のため、ブレイクの騙しや方向感のブレに最大限の警戒が必要です。' : '現在は有効アスペクト時間帯で、素直な値動きが出やすい星回りです。'}`
+        },
+        timeframes: tfResults
+      };
+    }
+
+    // ==========================================
+    // 6. ダッシュボード＆タブ描画
+    // ==========================================
+    function refreshTimeframeCards() {
+      if (appState.predictionResult) {
+        renderPredictionDashboard();
+      } else {
+        renderInitialTimeframePlaceholders();
+      }
+    }
+
+    function renderInitialTimeframePlaceholders() {
+      const grid = document.getElementById('timeframes-grid');
+      grid.innerHTML = TIMEFRAMES.map(tf => {
+        const hasAlarm = Boolean(appState.alarms[tf.id]);
+        const alarmBtnCls = hasAlarm
+          ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/30'
+          : 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-amber-300';
+
+        return `
+        <div class="p-3.5 rounded-xl bg-cosmic-900/80 border border-slate-800 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-xs font-bold text-slate-300">${tf.label}</span>
+            <button type="button" onclick="toggleTimeframeAlarm('${tf.id}')" title="${tf.label}後にお知らせタイマーをセット"
+              class="px-2 py-0.5 rounded-lg text-[10px] transition cursor-pointer flex items-center gap-1 ${alarmBtnCls}">
+              <i class="fa-solid ${hasAlarm ? 'fa-bell fa-shake' : 'fa-bell'}"></i>
+              <span>${hasAlarm ? 'ON' : '通知'}</span>
+            </button>
+          </div>
+          <div class="my-3 text-center">
+            <div class="text-lg font-bold text-slate-500">--</div>
+            <div class="text-[11px] text-slate-500">待機中</div>
+          </div>
+          <div class="text-[10px] text-slate-500 leading-tight">${tf.weightDesc}</div>
+        </div>
+      `;
+      }).join('');
+    }
+
+    function renderPredictionDashboard() {
+      const res = appState.predictionResult;
+      if (!res) return;
+
+      document.getElementById('overall-bias-badge').innerHTML = `
+        <i class="fa-solid fa-compass text-amber-400 mr-1.5"></i>総合見解: <span class="text-white ml-1">${res.overallBias}</span>
+      `;
+
+      document.getElementById('score-tech').textContent = `${res.scores.technical}%`;
+      document.getElementById('score-news').textContent = `${res.scores.news}%`;
+      document.getElementById('score-astro').textContent = `${res.scores.astro}%`;
+
+      const grid = document.getElementById('timeframes-grid');
+      grid.innerHTML = TIMEFRAMES.map(tfMeta => {
+        const item = res.timeframes.find(x => x.id === tfMeta.id) || { direction: 'NEUTRAL', confidence: 50, note: '様子見' };
+        let iconHtml = `<i class="fa-solid fa-arrow-right text-amber-400"></i> 様子見`;
+        let cardBorder = 'border-amber-500/30 bg-amber-950/10';
+        let textColor = 'text-amber-300';
+
+        if (item.direction === 'UP') {
+          iconHtml = `<i class="fa-solid fa-arrow-trend-up text-emerald-400"></i> 上昇`;
+          cardBorder = 'border-emerald-500/40 bg-emerald-950/20';
+          textColor = 'text-emerald-300';
+        } else if (item.direction === 'DOWN') {
+          iconHtml = `<i class="fa-solid fa-arrow-trend-down text-rose-400"></i> 下降`;
+          cardBorder = 'border-rose-500/40 bg-rose-950/20';
+          textColor = 'text-rose-300';
+        }
+
+        const hasAlarm = Boolean(appState.alarms[tfMeta.id]);
+        const alarmBtnCls = hasAlarm
+          ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/30'
+          : 'bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border border-slate-700/70';
+
+        return `
+          <div class="p-3.5 rounded-xl border ${cardBorder} flex flex-col justify-between transition hover:scale-[1.02]">
+            <div class="flex items-center justify-between gap-1">
+              <span class="text-xs font-bold text-white">${tfMeta.label}</span>
+              <button type="button" onclick="toggleTimeframeAlarm('${tfMeta.id}')" title="${tfMeta.label}後にお知らせタイマーをセット"
+                class="px-2 py-0.5 rounded-lg text-[10px] transition cursor-pointer flex items-center gap-1 ${alarmBtnCls}">
+                <i class="fa-solid ${hasAlarm ? 'fa-bell fa-shake' : 'fa-bell'}"></i>
+                <span>${hasAlarm ? 'ON' : '通知'}</span>
+              </button>
+            </div>
+            <div class="my-2.5 text-center">
+              <div class="text-base font-bold ${textColor}">${iconHtml}</div>
+              <div class="text-xs font-mono font-semibold text-slate-300 mt-0.5">確信度 ${item.confidence}%</div>
+            </div>
+            <div class="text-[11px] text-slate-300 bg-cosmic-950/60 p-1.5 rounded-lg leading-snug">
+              ${item.note}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      switchTab(appState.activeTab);
+    }
+
+    function switchTab(tabKey) {
+      appState.activeTab = tabKey;
+      ['tech', 'news', 'astro'].forEach(k => {
+        const btn = document.getElementById(`tab-btn-${k}`);
+        if (k === tabKey) {
+          btn.className = 'tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white shadow-md transition cursor-pointer';
+        } else {
+          btn.className = 'tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-800/80 text-slate-400 hover:text-white transition cursor-pointer';
+        }
+      });
+
+      const res = appState.predictionResult;
+      if (!res) return;
+
+      const area = document.getElementById('tab-content-area');
+      const titles = {
+        tech: { title: 'テクニカル・チャート形状分析', icon: 'fa-chart-candlestick', color: 'text-indigo-400' },
+        news: { title: 'ニュース・経済指標ファンダメンタルズ', icon: 'fa-newspaper', color: 'text-emerald-400' },
+        astro: { title: 'アストロロジー（天文バイオリズム）分析', icon: 'fa-moon', color: 'text-amber-400' }
+      };
+      const meta = titles[tabKey];
+
+      area.innerHTML = `
+        <div class="p-4 rounded-xl bg-cosmic-900/90 border border-slate-800 space-y-2">
+          <div class="flex items-center gap-2 font-bold ${meta.color}">
+            <i class="fa-solid ${meta.icon}"></i>
+            <span>${meta.title}（影響度スコア: ${res.scores[tabKey]}%）</span>
+          </div>
+          <p class="text-slate-200 leading-relaxed">${res.explanations[tabKey]}</p>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // 7. 初期化
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateApiBadges();
+      renderInitialTimeframePlaceholders();
+      updateAstroData();
+      fetchOrGenerateMarketData();
+
+      document.getElementById('pair-select').addEventListener('change', fetchOrGenerateMarketData);
+      document.getElementById('location-select').addEventListener('change', updateAstroData);
+    });
+  </script>
+</body>
+</html>
