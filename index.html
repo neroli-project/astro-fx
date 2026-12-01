@@ -809,32 +809,30 @@
           };
         }
 
-        // 主要天体と正確なアスペクト(±0.45度以内)を作るかチェック
+        // 主要惑星とアスペクト（オーブ1.2度以内）を形成するかチェック
         for (const p of planets) {
           const pLon = getPlanetEclipticLon(p, futureDate);
           let diff = Math.abs(fMoonLon - pLon);
           if (diff > 180) diff = 360 - diff;
-          for (const angle of majorAngles) {
-            if (Math.abs(diff - angle) < 0.45) {
+          for (const ang of majorAngles) {
+            if (Math.abs(diff - ang) <= 1.2) {
               return {
                 isVoid: false,
-                reason: `約${(mins / 60).toFixed(1)}時間後に月×${p}(${angle}°)形成予定`
+                reason: `ボイド外（約${(mins / 60).toFixed(1)}時間後に次の主要アスペクト形成）`
               };
             }
           }
         }
       }
-      return { isVoid: false, reason: '通常運行' };
+      return { isVoid: false, reason: '通常進行中' };
     }
 
     function updateAstroData() {
-      if (typeof Astronomy === 'undefined') {
-        document.getElementById('void-status-text').textContent = '天文ライブラリ読込エラー（再読込してください）';
-        return;
-      }
-
       const now = new Date();
-      document.getElementById('current-clock').textContent = `計算基準時刻: ${now.toLocaleString('ja-JP')}`;
+      const clockEl = document.getElementById('current-clock');
+      if (clockEl) {
+        clockEl.textContent = `計算基準時刻: ${now.toLocaleString('ja-JP', { hour12: false })}`;
+      }
 
       const locVal = document.getElementById('location-select').value.split(',');
       const lat = parseFloat(locVal[0]);
@@ -852,25 +850,30 @@
       const sunSign = getZodiacInfo(sunLon);
       const moonSign = getZodiacInfo(moonLon);
       const ascSign = calculateAscendant(now, lat, lon);
+
+      // 月相（太陽と月の黄経差 0〜360度）
+      const moonPhaseAngle = ((moonLon - sunLon) + 360) % 360;
+      let phaseName = '新月期（新規トレンド発生）';
+      if (moonPhaseAngle >= 45 && moonPhaseAngle < 90) phaseName = '三日月〜上弦前（拡大基調）';
+      else if (moonPhaseAngle >= 90 && moonPhaseAngle < 135) phaseName = '上弦の月（押し目・節目）';
+      else if (moonPhaseAngle >= 135 && moonPhaseAngle < 180) phaseName = '満月前（過熱・クライマックス）';
+      else if (moonPhaseAngle >= 180 && moonPhaseAngle < 225) phaseName = '満月期（トレンド転換警戒）';
+      else if (moonPhaseAngle >= 225 && moonPhaseAngle < 270) phaseName = '更待月（利益確定・調整）';
+      else if (moonPhaseAngle >= 270 && moonPhaseAngle < 315) phaseName = '下弦の月（手仕舞い・整理）';
+      else if (moonPhaseAngle >= 315) phaseName = '新月直前（エネルギー蓄積・様子見）';
+
       const mercuryRx = isRetrograde('Mercury', now);
       const voidInfo = checkVoidOfCourse(now);
 
-      // 月相（ルネーション）計算
-      const moonPhaseAngle = Astronomy.MoonPhase(now); // 0=新月, 90=上弦, 180=満月, 270=下弦
-      let phaseName = '新月期（始動）';
-      if (moonPhaseAngle >= 45 && moonPhaseAngle < 135) phaseName = '上弦期（拡大・押し目）';
-      else if (moonPhaseAngle >= 135 && moonPhaseAngle < 225) phaseName = '満月期（ピーク・転換警戒）';
-      else if (moonPhaseAngle >= 225 && moonPhaseAngle < 315) phaseName = '下弦期（調整・手仕舞い）';
-
-      // アスペクト計算（月と主要天体）
+      // アスペクト計算（月と主要天体）＋継続時間・ピーク時間スキャン
       const bodies = [
-        { name: '太陽', lon: sunLon },
-        { name: '水星', lon: mercuryLon },
-        { name: '金星', lon: venusLon },
-        { name: '火星', lon: marsLon },
-        { name: '木星', lon: jupiterLon },
-        { name: '土星', lon: saturnLon },
-        { name: '天王星', lon: uranusLon }
+        { id: 'Sun', name: '太陽', lon: sunLon },
+        { id: 'Mercury', name: '水星', lon: mercuryLon },
+        { id: 'Venus', name: '金星', lon: venusLon },
+        { id: 'Mars', name: '火星', lon: marsLon },
+        { id: 'Jupiter', name: '木星', lon: jupiterLon },
+        { id: 'Saturn', name: '土星', lon: saturnLon },
+        { id: 'Uranus', name: '天王星', lon: uranusLon }
       ];
       const aspectDefs = [
         { deg: 0, label: '0° 合 (強調)', type: 'neutral' },
@@ -880,18 +883,71 @@
         { deg: 180, label: '180° 衝 (緊張・反転)', type: 'tense' }
       ];
 
+      const ORB_LIMIT = 6.0;
       const activeAspects = [];
+
+      // 指定時刻における月と対象天体のオーブ差を返すヘルパー
+      const getOrbAtTime = (targetDate, bodyId, targetDeg) => {
+        const mLon = getPlanetEclipticLon('Moon', targetDate);
+        const bLon = getPlanetEclipticLon(bodyId, targetDate);
+        let d = Math.abs(mLon - bLon);
+        if (d > 180) d = 360 - d;
+        return Math.abs(d - targetDeg);
+      };
+
       bodies.forEach(b => {
         let diff = Math.abs(moonLon - b.lon);
         if (diff > 180) diff = 360 - diff;
         aspectDefs.forEach(asp => {
           const orb = Math.abs(diff - asp.deg);
-          if (orb <= 6.0) {
+          if (orb <= ORB_LIMIT) {
+            // 過去方向（最大24時間前まで15分刻み）にオーブ6°に入った開始時刻を探索
+            let startMinsAgo = 0;
+            for (let m = 15; m <= 1440; m += 15) {
+              const pastDate = new Date(now.getTime() - m * 60 * 1000);
+              if (getOrbAtTime(pastDate, b.id, asp.deg) > ORB_LIMIT) {
+                break;
+              }
+              startMinsAgo = m;
+            }
+
+            // 未来方向（最大24時間先まで15分刻み）にオーブ6°を抜ける終了時刻＆最小オーブ（ピーク）時刻を探索
+            let endMinsAhead = 0;
+            let minOrb = orb;
+            let peakOffsetMins = 0; // 正なら未来、負なら過去
+
+            for (let m = -startMinsAgo; m <= 1440; m += 15) {
+              const scanDate = new Date(now.getTime() + m * 60 * 1000);
+              const scanOrb = getOrbAtTime(scanDate, b.id, asp.deg);
+              if (m > 0 && scanOrb > ORB_LIMIT) {
+                break;
+              }
+              if (m > 0) {
+                endMinsAhead = m;
+              }
+              if (scanOrb < minOrb) {
+                minOrb = scanOrb;
+                peakOffsetMins = m;
+              }
+            }
+
+            const totalHours = ((startMinsAgo + endMinsAhead) / 60).toFixed(1);
+            const remHours = (endMinsAhead / 60).toFixed(1);
+            let peakText = '今がピーク';
+            if (peakOffsetMins >= 15) {
+              peakText = `あと${(peakOffsetMins / 60).toFixed(1)}hでピーク`;
+            } else if (peakOffsetMins <= -15) {
+              peakText = `${(Math.abs(peakOffsetMins) / 60).toFixed(1)}h前にピーク通過`;
+            }
+
             activeAspects.push({
               pair: `月 × ${b.name}`,
               label: asp.label,
               orb: orb.toFixed(1),
-              type: asp.type
+              type: asp.type,
+              remHours,
+              totalHours,
+              peakText
             });
           }
         });
@@ -967,7 +1023,16 @@
             : asp.type === 'harmonious'
               ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
               : 'bg-amber-500/20 text-amber-300 border-amber-500/30';
-          return `<span class="px-2.5 py-1 rounded-lg border ${colorCls}">${asp.pair} ${asp.label} (差${asp.orb}°)</span>`;
+          return `
+            <div class="px-2.5 py-1.5 rounded-xl border ${colorCls} flex flex-col gap-0.5">
+              <div class="font-bold">${asp.pair} ${asp.label} <span class="font-normal opacity-80">(差${asp.orb}°)</span></div>
+              <div class="text-[10px] opacity-90 flex items-center gap-1.5">
+                <span><i class="fa-regular fa-clock mr-0.5"></i>残り約${asp.remHours}h継続 (計${asp.totalHours}h)</span>
+                <span>・</span>
+                <span class="underline decoration-dotted">${asp.peakText}</span>
+              </div>
+            </div>
+          `;
         }).join('');
       }
     }
@@ -1378,7 +1443,7 @@
 - 月相: ${a.phaseName} (${a.moonPhaseAngle}°)
 - 水星状態: ${a.mercuryRx ? '逆行中（ダマシ・レンジ警戒）' : '順行'}
 - 月のボイドタイム: ${a.voidInfo.isVoid ? 'ボイド中（' + a.voidInfo.reason + '）' : '通常運行'}
-- 有効アスペクト: ${a.activeAspects.map(x => `${x.pair} ${x.label}`).join(', ') || 'なし'}
+- 有効アスペクト: ${a.activeAspects.map(x => `${x.pair} ${x.label}（${x.peakText} / 残り約${x.remHours}時間継続）`).join(', ') || 'なし'}
 
 【ニュース・指標】
 - ${newsSummary}
