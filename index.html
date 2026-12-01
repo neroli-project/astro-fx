@@ -256,7 +256,7 @@
       </section>
     </div>
 
-    <!-- 相場エネルギー＆時間帯ボラティリティ診断バー（新規追加） -->
+    <!-- 相場エネルギー＆時間帯ボラティリティ診断バー -->
     <section id="volatility-banner" class="glass-card rounded-2xl p-4 sm:p-5 border border-indigo-500/30">
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
         <div class="flex items-center gap-3">
@@ -284,8 +284,46 @@
             <i class="fa-solid fa-clock text-lg"></i>
           </div>
           <div>
-            <div class="text-[11px] text-slate-400">現在の市場セッション (JST基準)</div>
-            <div id="session-status-display" class="text-xs sm:text-sm font-bold text-emerald-300 mt-0.5">判定中...</div>
+            <div class="text-[11px] text-slate-400">現在の市場セッション (JST)</div>
+            <div id="session-status-display" class="text-sm sm:text-base font-bold text-emerald-300 mt-0.5">計算中...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 迷わない1行結論：エントリー判定サイン（確定足＆撤退ライン対応） -->
+    <section id="entry-decision-banner" class="glass-card rounded-2xl p-4 sm:p-5 border-2 border-slate-700/80 transition-all">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex items-start sm:items-center gap-3.5">
+          <div id="entry-decision-icon" class="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
+            ⏳
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                順張り専用・確定足エントリー判定
+              </span>
+              <span id="entry-validity-tag" class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">
+                有効期限: --:--（次足確定まで固定）
+              </span>
+              <span id="entry-alignment-tag" class="text-xs text-slate-400">確定足ベース・安全装置フィルター待機</span>
+            </div>
+            <h3 id="entry-decision-title" class="text-base sm:text-xl font-extrabold text-white mt-1">
+              「総合予測を実行」を押すと売買サインを判定します
+            </h3>
+            <p id="entry-decision-reason" class="text-xs text-slate-300 mt-1 leading-relaxed">
+              未確定足を除外した確定足データのみを使用し、順張りルール＋アストロ安全装置フィルター（ボイド・ハードアスペクト減点）でダマシを弾きます。
+            </p>
+          </div>
+        </div>
+        <div id="entry-target-box" class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+          <div class="bg-cosmic-950/80 px-3.5 py-2.5 rounded-xl border border-slate-800 text-right">
+            <span class="block text-[10px] text-slate-400">1時間足の目安値幅</span>
+            <span id="entry-target-pips" class="font-mono text-sm font-bold text-sky-300 mt-0.5">--</span>
+          </div>
+          <div class="bg-rose-950/30 px-3.5 py-2.5 rounded-xl border border-rose-500/40 text-right">
+            <span class="block text-[10px] text-rose-300"><i class="fa-solid fa-shield-halved mr-1"></i>撤退ライン（損切り目安）</span>
+            <span id="entry-stop-line" class="font-mono text-sm font-bold text-rose-400 mt-0.5">--</span>
           </div>
         </div>
       </div>
@@ -354,6 +392,26 @@
           <p>「総合予測を実行」ボタンを押すと、現在の星回りと相場データをもとに3つの視点から詳細レポートを生成します。</p>
           <p class="text-xs text-slate-500 mt-1">※右上の「API連携設定」からGemini APIキーを入れるとAIによる高度な言語推論が有効になります（未設定でもローカル計算エンジンで動作します）。</p>
         </div>
+      </div>
+    </section>
+
+    <!-- 予測スナップショット履歴メモ（新規追加） -->
+    <section class="glass-card rounded-2xl p-5 sm:p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-amber-400"></i>
+            <span>予測スナップショット履歴（振り返り＆検証メモ）</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">予測を実行するたびにその時の価格・エントリー判定・星回りを自動記録します（最大10件）</p>
+        </div>
+        <button type="button" onclick="clearPredictionHistory()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs transition cursor-pointer">
+          <i class="fa-solid fa-trash-can mr-1"></i>履歴をクリア
+        </button>
+      </div>
+
+      <div id="history-list-container" class="space-y-2.5">
+        <!-- JSで履歴カードを動的描画 -->
       </div>
     </section>
 
@@ -448,7 +506,8 @@
     const STORAGE_KEYS = {
       GEMINI: 'astrofx_gemini_api_key',
       FX: 'astrofx_twelvedata_api_key',
-      NEWS: 'astrofx_finnhub_api_key'
+      NEWS: 'astrofx_finnhub_api_key',
+      HISTORY: 'astrofx_prediction_history'
     };
 
     const TIMEFRAMES = [
@@ -637,7 +696,6 @@
       const tfMeta = TIMEFRAMES.find(x => x.id === tfId);
       if (!tfMeta) return;
 
-      // ブラウザ通知権限のリクエスト（対応環境のみ）
       if ('Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission().catch(() => {});
       }
@@ -749,7 +807,6 @@
       return { ...ZODIAC_SIGNS[idx], degree: deg, totalLon: norm };
     }
 
-    // 天体の地心黄経を取得
     function getPlanetEclipticLon(bodyName, date) {
       if (bodyName === 'Sun') {
         return Astronomy.SunPosition(date).elon;
@@ -762,12 +819,11 @@
       return ecl.elon;
     }
 
-    // アセンダント（ASC）の計算
     function calculateAscendant(date, latDeg, lonDeg) {
       const gmstHours = Astronomy.SiderealTime(date);
       const lstHours = (gmstHours + lonDeg / 15.0 + 24) % 24;
       const ramcRad = (lstHours * 15.0) * Math.PI / 180.0;
-      const epsRad = 23.4392911 * Math.PI / 180.0; // 黄道傾斜角
+      const epsRad = 23.4392911 * Math.PI / 180.0;
       const latRad = latDeg * Math.PI / 180.0;
 
       const y = Math.cos(ramcRad);
@@ -777,7 +833,6 @@
       return getZodiacInfo(ascDeg);
     }
 
-    // 逆行判定（現在と6時間前の黄経差で判定）
     function isRetrograde(bodyName, date) {
       const past = new Date(date.getTime() - 6 * 3600 * 1000);
       const lonNow = getPlanetEclipticLon(bodyName, date);
@@ -788,20 +843,17 @@
       return diff < 0;
     }
 
-    // 月のボイドタイム簡易判定（次のサインに入るまでに主要アスペクト(0,60,90,120,180)を作るかスキャン）
     function checkVoidOfCourse(date) {
       const moonNow = getPlanetEclipticLon('Moon', date);
       const currentSignIdx = Math.floor((((moonNow % 360) + 360) % 360) / 30);
       const planets = ['Sun', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn'];
       const majorAngles = [0, 60, 90, 120, 180];
 
-      // 最大60時間先まで15分刻みでスキャン
       for (let mins = 15; mins <= 3600; mins += 15) {
         const futureDate = new Date(date.getTime() + mins * 60 * 1000);
         const fMoonLon = getPlanetEclipticLon('Moon', futureDate);
         const fSignIdx = Math.floor((((fMoonLon % 360) + 360) % 360) / 30);
 
-        // サインが変わったらボイド終了
         if (fSignIdx !== currentSignIdx) {
           return {
             isVoid: true,
@@ -809,7 +861,6 @@
           };
         }
 
-        // 主要惑星とアスペクト（オーブ1.2度以内）を形成するかチェック
         for (const p of planets) {
           const pLon = getPlanetEclipticLon(p, futureDate);
           let diff = Math.abs(fMoonLon - pLon);
@@ -851,7 +902,6 @@
       const moonSign = getZodiacInfo(moonLon);
       const ascSign = calculateAscendant(now, lat, lon);
 
-      // 月相（太陽と月の黄経差 0〜360度）
       const moonPhaseAngle = ((moonLon - sunLon) + 360) % 360;
       let phaseName = '新月期（新規トレンド発生）';
       if (moonPhaseAngle >= 45 && moonPhaseAngle < 90) phaseName = '三日月〜上弦前（拡大基調）';
@@ -865,7 +915,6 @@
       const mercuryRx = isRetrograde('Mercury', now);
       const voidInfo = checkVoidOfCourse(now);
 
-      // アスペクト計算（月と主要天体）＋継続時間・ピーク時間スキャン
       const bodies = [
         { id: 'Sun', name: '太陽', lon: sunLon },
         { id: 'Mercury', name: '水星', lon: mercuryLon },
@@ -886,7 +935,6 @@
       const ORB_LIMIT = 6.0;
       const activeAspects = [];
 
-      // 指定時刻における月と対象天体のオーブ差を返すヘルパー
       const getOrbAtTime = (targetDate, bodyId, targetDeg) => {
         const mLon = getPlanetEclipticLon('Moon', targetDate);
         const bLon = getPlanetEclipticLon(bodyId, targetDate);
@@ -901,7 +949,6 @@
         aspectDefs.forEach(asp => {
           const orb = Math.abs(diff - asp.deg);
           if (orb <= ORB_LIMIT) {
-            // 過去方向（最大24時間前まで15分刻み）にオーブ6°に入った開始時刻を探索
             let startMinsAgo = 0;
             for (let m = 15; m <= 1440; m += 15) {
               const pastDate = new Date(now.getTime() - m * 60 * 1000);
@@ -911,10 +958,9 @@
               startMinsAgo = m;
             }
 
-            // 未来方向（最大24時間先まで15分刻み）にオーブ6°を抜ける終了時刻＆最小オーブ（ピーク）時刻を探索
             let endMinsAhead = 0;
             let minOrb = orb;
-            let peakOffsetMins = 0; // 正なら未来、負なら過去
+            let peakOffsetMins = 0;
 
             for (let m = -startMinsAgo; m <= 1440; m += 15) {
               const scanDate = new Date(now.getTime() + m * 60 * 1000);
@@ -972,7 +1018,6 @@
       const a = appState.astro;
       if (!a) return;
 
-      // ボイドカード更新
       const voidCard = document.getElementById('void-status-card');
       const voidText = document.getElementById('void-status-text');
       const voidBadge = document.getElementById('void-badge');
@@ -991,7 +1036,6 @@
         voidBadge.textContent = '有効時間帯';
       }
 
-      // 天体グリッド
       const grid = document.getElementById('astro-grid');
       grid.innerHTML = `
         <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800">
@@ -1012,7 +1056,6 @@
         </div>
       `;
 
-      // アスペクト一覧
       const aspList = document.getElementById('aspects-list');
       if (a.activeAspects.length === 0) {
         aspList.innerHTML = `<span class="text-slate-500">現在、月のタイトな主要アスペクトはありません。</span>`;
@@ -1051,25 +1094,28 @@
       const fxKey = localStorage.getItem(STORAGE_KEYS.FX);
       const sourceLabel = document.getElementById('data-source-label');
 
-      // Twelve Data APIキーが設定されている場合はリアルデータ取得を試行
       if (fxKey) {
         try {
           sourceLabel.textContent = 'Twelve Data 取得中...';
-          const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(pair)}&interval=1h&outputsize=48&apikey=${encodeURIComponent(fxKey)}`;
+          const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(pair)}&interval=1h&outputsize=50&apikey=${encodeURIComponent(fxKey)}`;
           const res = await fetch(url);
           const data = await res.json();
-          if (data.values && Array.isArray(data.values)) {
-            const candles = data.values.reverse().map(v => ({
+          if (data.values && Array.isArray(data.values) && data.values.length > 22) {
+            // リペイント防止：現在動いている最新の未確定足(index 0)を除外し、確定済みの足だけで構成
+            const confirmedValues = data.values.slice(1).reverse();
+            const candles = confirmedValues.map(v => ({
+              datetime: v.datetime,
               open: parseFloat(v.open),
               high: parseFloat(v.high),
               low: parseFloat(v.low),
               close: parseFloat(v.close)
             }));
             appState.candles = candles;
-            sourceLabel.textContent = 'Twelve Data リアル1H足';
+            sourceLabel.textContent = 'Twelve Data 1H確定足 (未確定除外)';
             sourceLabel.className = 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
             analyzeTechnicals();
             drawChart();
+            renderPredictionHistory();
             return;
           } else {
             showToast('Twelve Data APIの応答が不正のためデモ波形にフォールバックしました。', 'warn');
@@ -1079,12 +1125,12 @@
         }
       }
 
-      // デモ波形生成
-      sourceLabel.textContent = `デモ波形 (${appState.demoScenario})`;
+      sourceLabel.textContent = `デモ確定足 (${appState.demoScenario})`;
       sourceLabel.className = 'px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30';
       appState.candles = generateMockCandles(pair, appState.demoScenario);
       analyzeTechnicals();
       drawChart();
+      renderPredictionHistory();
     }
 
     function generateMockCandles(pair, scenario) {
@@ -1159,7 +1205,6 @@
       const minLow = Math.min(...c.map(x => x.low));
       const distFromHighPct = ((maxHigh - latest.close) / (maxHigh - minLow)) * 100;
 
-      // ATR(14) 計算（ボラティリティ・値幅指標）
       const pipUnit = pair.includes('JPY') ? 0.01 : pair.includes('XAU') ? 0.1 : 0.0001;
       const trueRanges = [];
       for (let i = 1; i < c.length; i++) {
@@ -1176,13 +1221,11 @@
       const atrPips = atrRaw / pipUnit;
       const avgAtrPips = avgAllTR / pipUnit;
 
-      // ボリンジャーバンド(20, 2σ) 計算（スクイーズ/エクスパンション判定）
       const stdDev20 = Math.sqrt(slice20.reduce((sum, x) => sum + Math.pow(x.close - sma20, 2), 0) / 20);
       const bbUpper = sma20 + stdDev20 * 2;
       const bbLower = sma20 - stdDev20 * 2;
       const bbWidthPips = (bbUpper - bbLower) / pipUnit;
 
-      // エネルギー度（★1〜5）算出
       const atrRatio = avgAtrPips > 0 ? atrPips / avgAtrPips : 1.0;
       let energyScore = 3;
       if (atrRatio >= 1.35) energyScore = 5;
@@ -1193,27 +1236,58 @@
       const energyStars = '★'.repeat(energyScore) + '☆'.repeat(5 - energyScore);
       const energyLabel = energyScore >= 4 ? '高ボラ・トレンド発生中' : energyScore <= 2 ? 'スクイーズ・値幅停滞' : '標準ボラティリティ';
 
-      // 市場セッション判定（JST基準）
       const sessionInfo = getMarketSessionJST();
+
+      // 順張り判定＆撤退ライン（損切り目安）の算出
+      const isAboveSma = latest.close >= sma20;
+      const isSmaUp = sma20 > prevSma20;
+      let trendRegime = 'RANGE';
+      if (isSmaUp && isAboveSma) trendRegime = 'UPTREND';
+      else if (!isSmaUp && !isAboveSma) trendRegime = 'DOWNTREND';
+
+      const recent5Lows = Math.min(...c.slice(-5).map(x => x.low));
+      const recent5Highs = Math.max(...c.slice(-5).map(x => x.high));
+      const stopLossUp = Math.min(recent5Lows, latest.close - atrRaw * 1.2);
+      const stopLossDown = Math.max(recent5Highs, latest.close + atrRaw * 1.2);
+
+      let stopLossPrice = stopLossUp.toFixed(decimals);
+      let stopLossNote = `${stopLossPrice} 割れで上昇目線撤退`;
+      if (trendRegime === 'DOWNTREND') {
+        stopLossPrice = stopLossDown.toFixed(decimals);
+        stopLossNote = `${stopLossPrice} 超えで下降目線撤退`;
+      } else if (trendRegime === 'RANGE') {
+        stopLossPrice = `${stopLossUp.toFixed(decimals)} / ${stopLossDown.toFixed(decimals)}`;
+        stopLossNote = `上下レンジ抜け警戒`;
+      }
 
       let patternNote = 'トレンド継続波動';
       if (appState.demoScenario === 'double_top' || (distFromHighPct > 12 && distFromHighPct < 38 && latest.close < sma20)) {
-        patternNote = '1Hダブルトップ警戒・ネックライン意識';
+        patternNote = '1Hダブルトップ警戒（ネック確定待ち）';
       } else if (energyScore <= 2) {
         patternNote = 'BBスクイーズ中（エネルギー蓄積・ブレイク待ち）';
+      } else if (rsi > 70 && trendRegime === 'UPTREND') {
+        patternNote = '強い上昇トレンド中の過熱圏（逆張り売り禁止・押し目待ち）';
+      } else if (rsi < 30 && trendRegime === 'DOWNTREND') {
+        patternNote = '強い下降トレンド中の売られすぎ（逆張り買い禁止・戻り待ち）';
       } else if (rsi > 68) {
         patternNote = '高値ブレイク・短期過熱感あり';
       } else if (rsi < 32) {
         patternNote = '売られすぎ水準・自律反発警戒';
       }
 
-      document.getElementById('current-price-display').textContent = latest.close.toFixed(decimals);
+      document.getElementById('current-price-display').textContent = `${latest.close.toFixed(decimals)} (確定値)`;
 
       appState.technical = {
         pair,
         price: latest.close.toFixed(decimals),
+        rawPrice: latest.close,
+        pipUnit,
         sma20: sma20.toFixed(decimals),
         smaSlope,
+        isAboveSma,
+        trendRegime,
+        stopLossPrice,
+        stopLossNote,
         rsi: rsi.toFixed(1),
         patternNote,
         atrPips: atrPips.toFixed(1),
@@ -1225,7 +1299,6 @@
         sessionInfo
       };
 
-      // ボラティリティ診断バー更新
       document.getElementById('energy-stars-display').textContent = `${energyStars} (${energyLabel})`;
       document.getElementById('atr-pips-display').textContent = `${atrPips.toFixed(1)} pips (平均 ${avgAtrPips.toFixed(1)} pips / BB幅 ${bbWidthPips.toFixed(1)} pips)`;
       document.getElementById('session-status-display').textContent = `${sessionInfo.name}（${sessionInfo.volatilityHint}）`;
@@ -1249,7 +1322,6 @@
 
     function getMarketSessionJST() {
       const now = new Date();
-      // UTCからJST(UTC+9)を計算
       const jstHour = (now.getUTCHours() + 9) % 24;
       if (jstHour >= 6 && jstHour < 8) {
         return { name: '早朝オセアニア時間', volatilityHint: '流動性低・スプレッド注意', isLowVol: true };
@@ -1295,7 +1367,6 @@
 
       const toY = (p) => padY + plotH - ((p - minPrice) / priceRange) * plotH;
 
-      // 背景グリッド線
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
       ctx.lineWidth = 1;
       for (let i = 0; i <= 4; i++) {
@@ -1306,7 +1377,6 @@
         ctx.stroke();
       }
 
-      // 移動平均線 (SMA20) 計算と描画
       const smaPoints = [];
       for (let i = 0; i < candles.length; i++) {
         if (i >= 19) {
@@ -1319,7 +1389,6 @@
       const stepX = plotW / candles.length;
       const candleW = Math.max(3, stepX * 0.62);
 
-      // ローソク足描画
       candles.forEach((c, idx) => {
         const cx = padX + idx * stepX + stepX / 2;
         const yOpen = toY(c.open);
@@ -1332,19 +1401,16 @@
         ctx.fillStyle = isUp ? '#10b981' : '#f43f5e';
         ctx.lineWidth = 1.2;
 
-        // ヒゲ
         ctx.beginPath();
         ctx.moveTo(cx, yHigh);
         ctx.lineTo(cx, yLow);
         ctx.stroke();
 
-        // 実体
         const bodyTop = Math.min(yOpen, yClose);
         const bodyH = Math.max(2, Math.abs(yClose - yOpen));
         ctx.fillRect(cx - candleW / 2, bodyTop, candleW, bodyH);
       });
 
-      // SMA20 ライン重ね描き
       if (smaPoints.length > 1) {
         ctx.strokeStyle = '#f59e0b';
         ctx.lineWidth = 2;
@@ -1401,18 +1467,20 @@
         let result;
         if (geminiKey) {
           result = await callGeminiPrediction(geminiKey);
-          showToast('Gemini AI による統合予測（値幅・エネルギー度付き）が完了しました！', 'success');
+          showToast('Gemini AI による統合予測（エントリー判定付き）が完了しました！', 'success');
         } else {
           result = runLocalHeuristicPrediction();
           showToast('ローカル推論エンジンで予測を算出しました（Geminiキー設定でさらに高精度化）。', 'info');
         }
         appState.predictionResult = result;
         renderPredictionDashboard(result);
+        savePredictionSnapshot(result);
       } catch (err) {
         console.error(err);
         const fallback = runLocalHeuristicPrediction();
         appState.predictionResult = fallback;
         renderPredictionDashboard(fallback);
+        savePredictionSnapshot(fallback);
         showToast('AI通信エラーのためローカル推論に切り替えました: ' + err.message, 'warn');
       } finally {
         btn.disabled = false;
@@ -1426,41 +1494,53 @@
       const userNews = document.getElementById('news-input').value.trim();
       const newsSummary = [userNews, ...appState.fetchedNewsHeadlines].filter(Boolean).join(' / ') || '特筆すべき突発ヘッドラインなし';
 
-      const prompt = `あなたはプロのFXクオンツアナリスト兼マンデーン占星術師です。
-以下のリアルデータに基づき、8つの時間軸（5m, 10m, 30m, 1h, 3h, 6h, 12h, 24h）の方向性・予想変動幅(pips)・エネルギー度・売買タイミング（買い時/売り時/見送り推奨）をJSONで出力してください。
+      const prompt = `あなたは冷静で規律を重んじる、順張り（トレンドフォロー）専門のFXアナリストです。
+提供された「確定足ベースのテクニカルデータ」「ニュース」「天文（アストロ）データ」を統合し、最も勝率が高く、かつ「だまし」を回避できる戦略をJSONで出力してください。
 
-【通貨ペア・テクニカル＆ボラティリティ】
-- 通貨ペア: ${t.pair} / 現在レート: ${t.price}
-- 1H足SMA20傾き: ${t.smaSlope} / RSI(14): ${t.rsi}
-- チャート形状: ${t.patternNote}
-- 1H足ATR(14): ${t.atrPips} pips（通常平均: ${t.avgAtrPips} pips）
-- ボリンジャーバンド(20)幅: ${t.bbWidthPips} pips
+【絶対遵守のトレードルール】
+1. 順張りの徹底（逆張り禁止）：
+   - 移動平均線（SMA20）が上向き、かつ確定足価格がSMA20より上にある場合（現在状態: ${t.trendRegime}）、原則として「DOWN（売り）」のサインを出してはならない。
+   - RSIが70以上の過熱圏にある場合でも、強い上昇トレンド中の可能性があるため「売り時」とはせず、「過熱感があるため押し目待ち（見送り推奨）」と判定すること。
+   - 下降トレンド（SMA20が下向き＆価格が下）の場合も同様に、安易な「買い時」は出さず「戻り売り待ち（見送り推奨）」とすること。
+2. 「だまし」回避と確定足ベースの判断：
+   - ローソク足の形状（ダブルトップなど）は、ネックラインを明確に割り込んで確定するまでは「警戒」に留め、フライングでエントリー推奨を出さないこと。
+3. 天文（アストロ）データの活用ルール（リスク管理フィルター）：
+   - アストロデータは「上がる・下がる」の方向性を決めるためではなく、「相場の荒れやすさ（ボラティリティ）とダマシの警戒度」を測る安全装置フィルターとして使用すること。
+   - 「ハードアスペクト（90°、180°など）」「ボイドタイム」「水星逆行」が有効な場合は、だましが発生しやすいため、確信度を15〜20%引き下げ、基準を満たさない場合は積極的に「見送り推奨」とすること。
+4. 出力のトーン＆マナー：
+   - **すべてのテキスト項目は必ず自然な日本語で記述すること（英語での出力は厳禁）。**
+   - 曖昧な相場や条件が揃っていない時は、無理に「買い時」「売り時」を出さず、堂々と「見送り推奨」を選択すること。
+   - 撤退ライン（${t.stopLossNote}）も考慮した解説にすること。
+
+【確定足テクニカル＆ボラティリティデータ】
+- 通貨ペア: ${t.pair} / 1H確定足終値: ${t.price}
+- トレンド判定: ${t.trendRegime}（SMA20: ${t.sma20} / 傾き: ${t.smaSlope} / 価格位置: ${t.isAboveSma ? 'SMA20より上' : 'SMA20より下'}）
+- RSI(14): ${t.rsi} / チャート形状: ${t.patternNote}
+- 1H足ATR(14): ${t.atrPips} pips（通常平均: ${t.avgAtrPips} pips） / BB幅: ${t.bbWidthPips} pips
 - 相場エネルギー度: ${t.energyScore}/5 (${t.energyLabel})
 - 現在の市場セッション(JST): ${t.sessionInfo.name}（${t.sessionInfo.volatilityHint}）
+- 算出済み撤退ライン（損切り目安）: ${t.stopLossNote}
 
 【天文バイオリズム (Astronomy Engine実測値)】
 - 太陽: ${a.sun} / 月: ${a.moon} / ASC: ${a.asc}
 - 月相: ${a.phaseName} (${a.moonPhaseAngle}°)
-- 水星状態: ${a.mercuryRx ? '逆行中（ダマシ・レンジ警戒）' : '順行'}
-- 月のボイドタイム: ${a.voidInfo.isVoid ? 'ボイド中（' + a.voidInfo.reason + '）' : '通常運行'}
+- 水星状態: ${a.mercuryRx ? '逆行中（安全装置作動・レンジ警戒）' : '順行'}
+- 月のボイドタイム: ${a.voidInfo.isVoid ? 'ボイド中（安全装置作動・見送り推奨）' : '通常運行'}
 - 有効アスペクト: ${a.activeAspects.map(x => `${x.pair} ${x.label}（${x.peakText} / 残り約${x.remHours}時間継続）`).join(', ') || 'なし'}
 
 【ニュース・指標】
-- ${newsSummary}
-
-【判定ルール】
-1. ボイドタイム中、東京時間昼休み、またはATR極小（エネルギー★1〜2）の場合は、無理に方向を出さず「レンジ（様子見）」や「見送り推奨」を積極的に選択し、予想変動幅(pips)を控えめに算出すること。
-2. 時間軸が長いほど予想変動幅(pips)はATRの平方根〜時間比率に応じて大きく見積もること。
-3. 必ず以下のJSONスキーマ厳守で出力してください。`;
+- ${newsSummary}`;
 
       const payload = {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
+          temperature: 0.15,
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',
             properties: {
-              overallBias: { type: 'STRING' },
+              overallBias: { type: 'STRING', description: '全体の総合判定（必ず日本語で簡潔に記述。例：上昇トレンド継続・押し目待ち）' },
+              stopLossPrice: { type: 'STRING', description: '撤退ライン（損切り目安レート・必ず日本語または数値で簡潔に）' },
               scores: {
                 type: 'OBJECT',
                 properties: {
@@ -1473,9 +1553,9 @@
               explanations: {
                 type: 'OBJECT',
                 properties: {
-                  technical: { type: 'STRING' },
-                  news: { type: 'STRING' },
-                  astro: { type: 'STRING' }
+                  technical: { type: 'STRING', description: '確定足テクニカル・順張り分析・撤退ライン解説（必ず日本語）' },
+                  news: { type: 'STRING', description: 'ニュース・経済指標の詳細解説（英語ニュースも日本語に翻訳して記述）' },
+                  astro: { type: 'STRING', description: 'アストロ安全装置フィルター（ハードアスペクト・ボイド・水星逆行の警戒度）解説（必ず日本語）' }
                 },
                 required: ['technical', 'news', 'astro']
               },
@@ -1487,16 +1567,16 @@
                     id: { type: 'STRING' },
                     direction: { type: 'STRING', enum: ['UP', 'DOWN', 'RANGE'] },
                     confidence: { type: 'INTEGER' },
-                    expectedPips: { type: 'STRING' },
+                    expectedPips: { type: 'STRING', description: '予想変動幅（例: ±5〜10 pips）' },
                     energyStars: { type: 'INTEGER' },
-                    actionAdvice: { type: 'STRING' },
-                    note: { type: 'STRING' }
+                    actionAdvice: { type: 'STRING', description: '推奨アクション（必ず日本語。例：押し目買い好機、過熱のため押し目待ち、見送り推奨）' },
+                    note: { type: 'STRING', description: 'この時間軸の根拠メモ（必ず自然な日本語で記述）' }
                   },
                   required: ['id', 'direction', 'confidence', 'expectedPips', 'energyStars', 'actionAdvice', 'note']
                 }
               }
             },
-            required: ['overallBias', 'scores', 'explanations', 'timeframes']
+            required: ['overallBias', 'stopLossPrice', 'scores', 'explanations', 'timeframes']
           }
         }
       };
@@ -1511,14 +1591,63 @@
       const json = await res.json();
       const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!text) throw new Error('空のレスポンス');
-      return JSON.parse(text);
+      const parsed = JSON.parse(text);
+      return applySafetyFilterAndTrendGuard(parsed);
+    }
+
+    // プログラム側の鉄壁ガード：逆張り禁止＆アストロ安全装置（確信度強制減点）
+    function applySafetyFilterAndTrendGuard(result) {
+      const t = appState.technical;
+      const a = appState.astro;
+      if (!t || !a || !result || !Array.isArray(result.timeframes)) return result;
+
+      const hasTenseAspect = a.activeAspects.some(asp => asp.type === 'tense');
+      const isAstroRisk = a.voidInfo.isVoid || a.mercuryRx || hasTenseAspect;
+      const riskPenalty = a.voidInfo.isVoid ? 20 : (hasTenseAspect || a.mercuryRx ? 15 : 0);
+      const rsiVal = parseFloat(t.rsi) || 50;
+
+      result.timeframes = result.timeframes.map(tf => {
+        let dir = tf.direction;
+        let conf = Math.max(35, Math.min(90, (tf.confidence || 55) - riskPenalty));
+        let advice = tf.actionAdvice || '様子見';
+        let note = tf.note || '';
+
+        // ルール1：順張り徹底（上昇トレンド中の逆張り売り禁止）
+        if (t.trendRegime === 'UPTREND' && dir === 'DOWN') {
+          dir = 'RANGE';
+          advice = '逆張り禁止（押し目待ち）';
+          note = `SMA20上向きのため売りサインを自動ブロック。${note}`;
+        }
+        // ルール1b：下降トレンド中の逆張り買い禁止
+        if (t.trendRegime === 'DOWNTREND' && dir === 'UP') {
+          dir = 'RANGE';
+          advice = '逆張り禁止（戻り待ち）';
+          note = `SMA20下向きのため買いサインを自動ブロック。${note}`;
+        }
+        // ルール1c：RSI70以上の強トレンド中は高値掴み防止で押し目待ち
+        if (t.trendRegime === 'UPTREND' && rsiVal >= 70 && dir === 'UP') {
+          advice = '過熱圏・押し目待ち（見送り推奨）';
+          conf = Math.min(conf, 58);
+        }
+        // アストロ安全装置フィルター作動時
+        if (isAstroRisk && conf < 60 && !advice.includes('見送り')) {
+          advice = '見送り推奨（星回り警戒）';
+        }
+
+        return { ...tf, direction: dir, confidence: conf, actionAdvice: advice, note };
+      });
+
+      if (!result.stopLossPrice) {
+        result.stopLossPrice = t.stopLossPrice;
+      }
+      return result;
     }
 
     function runLocalHeuristicPrediction() {
       const t = appState.technical;
       const a = appState.astro;
       const baseAtr = parseFloat(t.atrPips) || 15.0;
-      const isUpTrend = t.smaSlope.includes('上向き');
+      const rsiVal = parseFloat(t.rsi) || 50;
       const isDoubleTop = t.patternNote.includes('ダブルトップ');
       const isLowEnergy = t.energyScore <= 2 || t.sessionInfo.isLowVol || a.voidInfo.isVoid;
 
@@ -1535,37 +1664,51 @@
         const expectedPips = `±${lowPips}〜${highPips} pips`;
 
         let direction = 'RANGE';
-        let confidence = 54;
+        let confidence = 55;
         let energyStars = t.energyScore;
-        let actionAdvice = '様子見・ブレイク待ち';
-        let note = `${t.sessionInfo.name}。値幅は限定的な見込み。`;
+        let actionAdvice = '見送り推奨（様子見）';
+        let note = `${t.sessionInfo.name}。確定足ベースで方向感待ち。`;
 
-        if (a.voidInfo.isVoid && tf.minutes <= 60) {
+        if (a.voidInfo.isVoid && tf.minutes <= 180) {
           direction = 'RANGE';
-          confidence = 50;
+          confidence = 48;
           energyStars = Math.max(1, energyStars - 1);
           actionAdvice = '見送り推奨（ボイド中）';
-          note = '月のボイドタイム中のため方向感が定まらずダマシに注意。';
+          note = '月のボイドタイム中のためダマシ警戒。新規エントリー見送り。';
         } else if (isLowEnergy && tf.minutes <= 180) {
           direction = 'RANGE';
-          confidence = 52;
+          confidence = 50;
           actionAdvice = '見送り推奨（エネルギー不足）';
           note = `ATR(${t.atrPips}pips)低下＋${t.sessionInfo.name}のため小動き想定。`;
-        } else if (isDoubleTop && tf.minutes >= 30 && tf.minutes <= 360) {
-          direction = 'DOWN';
-          confidence = 68;
-          actionAdvice = '戻り売り警戒（ネック割れ注目）';
-          note = `1Hダブルトップ警戒水準。反落時は最大${highPips}pips程度の下値余地。`;
-        } else if (isUpTrend) {
-          direction = 'UP';
-          confidence = tf.minutes >= 720 ? 72 : 63;
-          actionAdvice = energyStars >= 4 ? '押し目買い好機' : '浅い押し目狙い';
-          note = `SMA20上向き基調。${a.sun}のテーマに沿い底堅い展開。`;
+        } else if (t.trendRegime === 'UPTREND') {
+          if (rsiVal >= 70) {
+            direction = 'UP';
+            confidence = 58;
+            actionAdvice = '過熱圏・押し目待ち（見送り推奨）';
+            note = `上昇トレンド継続中だがRSI(${t.rsi})過熱のため高値掴み注意。`;
+          } else {
+            direction = 'UP';
+            confidence = tf.minutes >= 60 ? 70 : 64;
+            actionAdvice = energyStars >= 4 ? '順張り押し目買い好機' : '浅い押し目買い狙い';
+            note = `確定足がSMA20上で上向き順張り。撤退ライン(${t.stopLossPrice})厳守。`;
+          }
+        } else if (t.trendRegime === 'DOWNTREND') {
+          if (rsiVal <= 30) {
+            direction = 'DOWN';
+            confidence = 58;
+            actionAdvice = '売られすぎ・戻り待ち（見送り推奨）';
+            note = `下降トレンド中だがRSI(${t.rsi})低下のため突っ込み売り注意。`;
+          } else {
+            direction = 'DOWN';
+            confidence = tf.minutes >= 60 ? 69 : 63;
+            actionAdvice = isDoubleTop ? '戻り売り好機（ネック割れ）' : '順張り戻り売り目線';
+            note = `確定足がSMA20下で下向き順張り。撤退ライン(${t.stopLossPrice})厳守。`;
+          }
         } else {
-          direction = 'DOWN';
-          confidence = 61;
-          actionAdvice = '戻り売り目線';
-          note = `SMA20下向き。上値重く${expectedPips}のレンジ内で軟調推移。`;
+          direction = 'RANGE';
+          confidence = 52;
+          actionAdvice = '見送り推奨（トレンドレス）';
+          note = 'SMA20と確定足の位置が交錯しており方向感待ち。';
         }
 
         return {
@@ -1579,28 +1722,299 @@
         };
       });
 
-      return {
+      const rawResult = {
         overallBias: isLowEnergy
-          ? `エネルギー停滞中（ATR ${t.atrPips}pips / 動意待ち）`
-          : isDoubleTop
-            ? '短期反落警戒（ダブルトップ×星回り転換）'
-            : isUpTrend
-              ? '上昇バイアス優勢（押し目買い基調）'
-              : '軟調・戻り売りバイアス',
+          ? `エネルギー停滞中（ATR ${t.atrPips}pips / 見送り推奨）`
+          : t.trendRegime === 'UPTREND'
+            ? `順張り上昇トレンド（撤退目安: ${t.stopLossPrice}）`
+            : t.trendRegime === 'DOWNTREND'
+              ? `順張り下降トレンド（撤退目安: ${t.stopLossPrice}）`
+              : '方向感迷走レンジ（見送り推奨）',
+        stopLossPrice: t.stopLossPrice,
         scores: {
-          technical: isLowEnergy ? 45 : 72,
-          news: document.getElementById('news-input').value.trim() ? 68 : 40,
-          astro: a.voidInfo.isVoid || a.activeAspects.length > 0 ? 70 : 50
+          technical: isLowEnergy ? 45 : 74,
+          news: document.getElementById('news-input').value.trim() ? 66 : 40,
+          astro: a.voidInfo.isVoid || a.activeAspects.length > 0 ? 72 : 50
         },
         explanations: {
-          technical: `現在レート ${t.price}。1時間足ATRは ${t.atrPips} pips（通常平均 ${t.avgAtrPips} pips）、ボリンジャーバンド幅は ${t.bbWidthPips} pips でエネルギー度は「${t.energyStars}（${t.energyLabel}）」です。また現在は「${t.sessionInfo.name}」にあたるため、${t.sessionInfo.volatilityHint}の傾向があります。`,
+          technical: `1時間足「確定足終値 ${t.price}」基準（未確定の最新バーは除外済み）。SMA20は${t.smaSlope}でトレンド判定は「${t.trendRegime}」です。逆張りによる踏み上げを防ぐため、トレンドと逆方向のサインは禁止しています。万が一逆行した場合の撤退ライン（損切り目安）は「${t.stopLossNote}」です。`,
           news: document.getElementById('news-input').value.trim()
-            ? `入力・取得ヘッドライン「${document.getElementById('news-input').value.trim()}」を意識した値動きです。指標発表前後はATRが急拡大しやすいため、エネルギー度★4以上への変化に注目してください。`
-            : '現在、突発的な重要ヘッドラインは未入力です。市場時間帯の流動性とテクニカルの節目を優先して利確・損切り幅（予想pips内）を設定するのが有効です。',
-          astro: `太陽は${a.sun}、月は${a.moon}、アセンダントは${a.asc}に位置しています。月相は「${a.phaseName}」、水星は${a.mercuryRx ? '逆行中のためブレイクのダマシに警戒が必要' : '順行で素直なトレンドが出やすい状態'}です。${a.voidInfo.isVoid ? '現在ボイドタイム中のため新規エントリーは見送り推奨です。' : 'ボイドタイム外のため、星回りのエネルギーは正常に作用します。'}`
+            ? `ヘッドライン「${document.getElementById('news-input').value.trim()}」を考慮しています。経済指標の急変時は確定足ベースの撤退ライン（${t.stopLossPrice}）を必ず設定してください。`
+            : '特筆すべき突発ニュースは未入力です。確定足のトレンド方向とATR値幅（±' + t.atrPips + 'pips基準）に従った規律あるトレードが有効です。',
+          astro: `アストロ安全装置フィルター稼働中：太陽は${a.sun}、月は${a.moon}（${a.phaseName}）。${a.voidInfo.isVoid ? '【警戒】現在ボイドタイム中のため確信度を20%減点し見送りを推奨しています。' : a.activeAspects.some(x => x.type === 'tense') ? '【注意】ハードアスペクト（90°/180°）有効中のためダマシ警戒で確信度を15%減点しています。' : '現在大きなハードアスペクトやボイドタイムはなく、順張りテクニカルが素直に機能しやすい時間帯です。'}`
         },
         timeframes: tfResults
       };
+
+      return applySafetyFilterAndTrendGuard(rawResult);
+    }
+
+    // ==========================================
+    // 5.5 エントリー判定サイン計算 & スナップショット履歴
+    // ==========================================
+    function evaluateEntryDecision(res) {
+      const a = appState.astro;
+      const t = appState.technical;
+      const getTf = (id) => res.timeframes.find(x => x.id === id) || { direction: 'RANGE', confidence: 50, energyStars: 2, expectedPips: '--' };
+
+      const tf5m = getTf('5m');
+      const tf15_30m = getTf('30m');
+      const tf1h = getTf('1h');
+      const tf12h = getTf('12h');
+      const tf24h = getTf('24h');
+
+      // 上位足（1h, 12h, 24h）の優勢方向を判定
+      const longDirs = [tf1h.direction, tf12h.direction, tf24h.direction];
+      const upLongCount = longDirs.filter(d => d === 'UP').length;
+      const downLongCount = longDirs.filter(d => d === 'DOWN').length;
+
+      // 短期足（5m, 30m）の方向
+      const shortDirs = [tf5m.direction, tf15_30m.direction];
+      const hasShortUp = shortDirs.includes('UP');
+      const hasShortDown = shortDirs.includes('DOWN');
+
+      const avgStars = Math.round((tf30_stars(tf15_30m, tf1h)) * 10) / 10;
+
+      // 1. 最優先で見送りチェック（ボイドタイム or 熱量★2以下 or 確信度不足）
+      if (a && a.voidInfo && a.voidInfo.isVoid) {
+        return {
+          status: 'SKIP',
+          icon: '🟡',
+          title: '今は見送り推奨（月のボイドタイム中）',
+          reason: `現在ボイドタイム中のため方向感がブレやすく、ダマシに遭いやすい時間帯です。次の星座移動後に再判定するのが安全です。`,
+          alignmentText: `上位足: ${formatDirLabel(tf1h.direction)} / 短期足: ${formatDirLabel(tf15_30m.direction)}`,
+          targetPips: tf1h.expectedPips,
+          badgeLabel: '見送り推奨(ボイド)'
+        };
+      }
+
+      if ((t && t.energyScore <= 2) || avgStars <= 2.0) {
+        return {
+          status: 'SKIP',
+          icon: '🟡',
+          title: '今は見送り推奨（相場エネルギー不足・小動き）',
+          reason: `1時間足ATRが ${t?.atrPips || '--'} pips と低く、熱量も★2以下のため動いてもスプレッド負けしやすい状態です。★3以上に高まるまで待機しましょう。`,
+          alignmentText: `熱量不足 / セッション: ${t?.sessionInfo?.name || '--'}`,
+          targetPips: tf1h.expectedPips,
+          badgeLabel: '見送り推奨(エネルギー低)'
+        };
+      }
+
+      // 2. 上位足と短期足の方向一致（買い好機）
+      if (upLongCount >= 2 && hasShortUp && tf1h.confidence >= 60) {
+        return {
+          status: 'BUY',
+          icon: '🟢',
+          title: '買いエントリー好機（上位足×短期足が上昇で一致！）',
+          reason: `1時間〜24時間足の上昇トレンドと、直近の短期足の勢いが揃っています。1時間足の予想値幅（${tf1h.expectedPips}）を目安に押し目買いを狙えるタイミングです。`,
+          alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 30m:${formatDirLabel(tf15_30m.direction)}`,
+          targetPips: tf1h.expectedPips,
+          badgeLabel: '🟢 買い狙い'
+        };
+      }
+
+      // 3. 上位足と短期足の方向一致（売り好機）
+      if (downLongCount >= 2 && hasShortDown && tf1h.confidence >= 60) {
+        return {
+          status: 'SELL',
+          icon: '🔴',
+          title: '売りエントリー好機（上位足×短期足が下降で一致！）',
+          reason: `1時間〜24時間足の下降目線と、直近の短期足の弱さが一致しています。1時間足の予想値幅（${tf1h.expectedPips}）を目安に戻り売りを狙えるタイミングです。`,
+          alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 30m:${formatDirLabel(tf15_30m.direction)}`,
+          targetPips: tf1h.expectedPips,
+          badgeLabel: '🔴 売り狙い'
+        };
+      }
+
+      // 4. 押し目・戻り待ち、または方向不一致
+      if (upLongCount >= 2 && !hasShortUp) {
+        return {
+          status: 'WAIT',
+          icon: '🔵',
+          title: '押し目待ち（大きな流れは上昇・短期足の一服待ち）',
+          reason: `大きな流れ（1H〜24H）は上向きですが、5分〜30分足はまだ調整・様子見です。30分足が「↗ 上昇」に転じた瞬間が買いのベストタイミングです。`,
+          alignmentText: `上位足: ↗上昇優勢 / 短期足: ${formatDirLabel(tf15_30m.direction)}`,
+          targetPips: tf1h.expectedPips,
+          badgeLabel: '🔵 押し目買い待ち'
+        };
+      }
+
+      if (downLongCount >= 2 && !hasShortDown) {
+        return {
+          status: 'WAIT',
+          icon: '🟠',
+          title: '戻り売り待ち（大きな流れは下降・短期足の反発待ち）',
+          reason: `大きな流れ（1H〜24H）は下向きですが、5分〜30分足は一時的に下げ止まっています。30分足が再び「↘ 下降」に変わった瞬間が売りの好機です。`,
+          alignmentText: `上位足: ↘下降優勢 / 短期足: ${formatDirLabel(tf15_30m.direction)}`,
+          targetPips: tf1h.expectedPips,
+          badgeLabel: '🟠 戻り売り待ち'
+        };
+      }
+
+      return {
+        status: 'SKIP',
+        icon: '🟡',
+        title: '今は見送り推奨（時間軸ごとに方向がバラバラ）',
+        reason: `短期足と長期足のサインが噛み合っていないため、無理に入ると往復ビンタになりやすい相場です。次の1時間足確定まで様子見がおすすめです。`,
+        alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 30m:${formatDirLabel(tf15_30m.direction)}`,
+        targetPips: tf1h.expectedPips,
+        badgeLabel: '🟡 見送り推奨(方向不一致)'
+      };
+    }
+
+    function tf30_stars(tf30, tf1h) {
+      return ((tf30.energyStars || 3) + (tf1h.energyStars || 3)) / 2;
+    }
+
+    function formatDirLabel(dir) {
+      if (dir === 'UP') return '↗上昇';
+      if (dir === 'DOWN') return '↘下降';
+      return '→様子見';
+    }
+
+    function renderEntryDecisionBanner(decision) {
+      const banner = document.getElementById('entry-decision-banner');
+      const icon = document.getElementById('entry-decision-icon');
+      const title = document.getElementById('entry-decision-title');
+      const reason = document.getElementById('entry-decision-reason');
+      const alignTag = document.getElementById('entry-alignment-tag');
+      const validityTag = document.getElementById('entry-validity-tag');
+      const targetPips = document.getElementById('entry-target-pips');
+      const stopLineEl = document.getElementById('entry-stop-line');
+
+      // 次の1時間足確定時刻（有効期限）を算出
+      const now = new Date();
+      const nextHour = new Date(now);
+      nextHour.setHours(now.getHours() + 1, 0, 0, 0);
+      const validStr = `${String(nextHour.getHours()).padStart(2, '0')}:00`;
+      if (validityTag) {
+        validityTag.textContent = `有効期限: ${validStr}まで固定（1H確定足基準）`;
+      }
+
+      icon.textContent = decision.icon;
+      title.textContent = decision.title;
+      reason.textContent = decision.reason;
+      alignTag.textContent = decision.alignmentText;
+      targetPips.textContent = decision.targetPips;
+      if (stopLineEl) {
+        stopLineEl.textContent = appState.predictionResult?.stopLossPrice || appState.technical?.stopLossPrice || '--';
+      }
+
+      banner.className = 'glass-card rounded-2xl p-4 sm:p-5 border-2 transition-all ';
+      if (decision.status === 'BUY') {
+        banner.className += 'border-emerald-500/70 bg-emerald-950/25';
+        title.className = 'text-base sm:text-xl font-extrabold text-emerald-300 mt-1';
+      } else if (decision.status === 'SELL') {
+        banner.className += 'border-rose-500/70 bg-rose-950/25';
+        title.className = 'text-base sm:text-xl font-extrabold text-rose-300 mt-1';
+      } else if (decision.status === 'WAIT') {
+        banner.className += 'border-sky-500/60 bg-sky-950/20';
+        title.className = 'text-base sm:text-xl font-extrabold text-sky-300 mt-1';
+      } else {
+        banner.className += 'border-amber-500/60 bg-amber-950/20';
+        title.className = 'text-base sm:text-xl font-extrabold text-amber-300 mt-1';
+      }
+    }
+
+    function savePredictionSnapshot(res) {
+      try {
+        const t = appState.technical;
+        const a = appState.astro;
+        const decision = evaluateEntryDecision(res);
+        const tf1h = res.timeframes.find(x => x.id === '1h') || { direction: 'RANGE', confidence: 50, expectedPips: '--' };
+        const tf24h = res.timeframes.find(x => x.id === '24h') || { direction: 'RANGE', confidence: 50 };
+
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+        const mainAspect = a && a.activeAspects && a.activeAspects.length > 0
+          ? `${a.activeAspects[0].pair} ${a.activeAspects[0].label.split(' ')[0]}`
+          : (a?.voidInfo?.isVoid ? 'ボイドタイム中' : '主要アスペクトなし');
+
+        const snapshot = {
+          id: Date.now(),
+          time: timeStr,
+          pair: t.pair,
+          price: t.price,
+          rawPrice: t.rawPrice,
+          pipUnit: t.pipUnit,
+          badgeLabel: decision.badgeLabel,
+          status: decision.status,
+          tf1hDir: formatDirLabel(tf1h.direction),
+          tf24hDir: formatDirLabel(tf24h.direction),
+          expectedPips: tf1h.expectedPips,
+          astroNote: `${a?.moon || ''} / ${mainAspect}`
+        };
+
+        const existing = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
+        const updated = [snapshot, ...existing].slice(0, 10);
+        localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(updated));
+        renderPredictionHistory();
+      } catch (e) {
+        console.warn('History save failed:', e);
+      }
+    }
+
+    function clearPredictionHistory() {
+      localStorage.removeItem(STORAGE_KEYS.HISTORY);
+      renderPredictionHistory();
+      showToast('予測スナップショット履歴をクリアしました。', 'info');
+    }
+
+    function renderPredictionHistory() {
+      const container = document.getElementById('history-list-container');
+      if (!container) return;
+
+      const list = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '[]');
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+            まだ履歴がありません。「総合予測を実行」を押すと、その時刻のレートと判定サインがここに自動記録されます。
+          </div>
+        `;
+        return;
+      }
+
+      const currentPair = appState.technical?.pair;
+      const currentRawPrice = appState.technical?.rawPrice;
+      const currentPipUnit = appState.technical?.pipUnit || 0.01;
+
+      container.innerHTML = list.map(item => {
+        let diffBadge = '';
+        if (currentPair === item.pair && typeof currentRawPrice === 'number' && typeof item.rawPrice === 'number') {
+          const diffPips = ((currentRawPrice - item.rawPrice) / (item.pipUnit || currentPipUnit)).toFixed(1);
+          const numDiff = parseFloat(diffPips);
+          if (numDiff > 0) {
+            diffBadge = `<span class="text-emerald-400 font-mono font-bold ml-1.5">(現在 +${diffPips} pips)</span>`;
+          } else if (numDiff < 0) {
+            diffBadge = `<span class="text-rose-400 font-mono font-bold ml-1.5">(現在 ${diffPips} pips)</span>`;
+          } else {
+            diffBadge = `<span class="text-slate-400 font-mono ml-1.5">(現在 ±0.0 pips)</span>`;
+          }
+        }
+
+        const statusColor = item.status === 'BUY'
+          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+          : item.status === 'SELL'
+            ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+            : item.status === 'WAIT'
+              ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+              : 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+
+        return `
+          <div class="p-3 rounded-xl bg-cosmic-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="font-mono text-slate-400 bg-slate-800/80 px-2 py-0.5 rounded">${item.time}</span>
+              <span class="font-bold text-white">${item.pair}</span>
+              <span class="font-mono text-indigo-200">${item.price}${diffBadge}</span>
+              <span class="px-2.5 py-0.5 rounded-lg border font-bold ${statusColor}">${item.badgeLabel}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+              <span>1H:<strong class="text-slate-200 ml-0.5">${item.tf1hDir}</strong> / 24H:<strong class="text-slate-200 ml-0.5">${item.tf24hDir}</strong></span>
+              <span class="text-amber-300/90"><i class="fa-solid fa-moon mr-1"></i>${item.astroNote}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     // ==========================================
@@ -1639,6 +2053,9 @@
     }
 
     function renderPredictionDashboard(res) {
+      const decision = evaluateEntryDecision(res);
+      renderEntryDecisionBanner(decision);
+
       document.getElementById('overall-bias-badge').textContent = `総合判定: ${res.overallBias}`;
       document.getElementById('overall-bias-badge').className = 'px-3 py-1.5 rounded-xl bg-indigo-950/80 border border-indigo-500/40 text-xs font-bold text-indigo-200';
 
@@ -1730,7 +2147,6 @@
       const res = appState.predictionResult;
       if (!res) return;
 
-      // 'tech' を 'technical' にマッピングして undefined を防止
       const dataKey = tabKey === 'tech' ? 'technical' : tabKey;
       const scoreVal = res.scores?.[dataKey] ?? '--';
       const explanationText = res.explanations?.[dataKey] || '解説データがありません。';
@@ -1762,6 +2178,7 @@
       renderInitialTimeframePlaceholders();
       updateAstroData();
       fetchOrGenerateMarketData();
+      renderPredictionHistory();
 
       document.getElementById('pair-select').addEventListener('change', () => {
         fetchOrGenerateMarketData();
@@ -1775,7 +2192,6 @@
         drawChart();
       });
 
-      // 1分ごとに天文データと現在時刻を自動リフレッシュ
       setInterval(() => {
         updateAstroData();
       }, 60000);
