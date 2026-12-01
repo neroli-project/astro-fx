@@ -256,6 +256,41 @@
       </section>
     </div>
 
+    <!-- 相場エネルギー＆時間帯ボラティリティ診断バー（新規追加） -->
+    <section id="volatility-banner" class="glass-card rounded-2xl p-4 sm:p-5 border border-indigo-500/30">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+            <i class="fa-solid fa-bolt text-lg"></i>
+          </div>
+          <div>
+            <div class="text-[11px] text-slate-400">相場エネルギー度 (ATR × BB幅)</div>
+            <div id="energy-stars-display" class="text-sm sm:text-base font-bold text-amber-300 mt-0.5">計算中...</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+            <i class="fa-solid fa-ruler-combined text-lg"></i>
+          </div>
+          <div>
+            <div class="text-[11px] text-slate-400">現在の1H足 ATR（平均変動幅）</div>
+            <div id="atr-pips-display" class="text-sm sm:text-base font-bold text-white mt-0.5">-- pips</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <i class="fa-solid fa-clock text-lg"></i>
+          </div>
+          <div>
+            <div class="text-[11px] text-slate-400">現在の市場セッション (JST基準)</div>
+            <div id="session-status-display" class="text-xs sm:text-sm font-bold text-emerald-300 mt-0.5">判定中...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- 総合判定ダッシュボード（8時間軸一覧） -->
     <section class="glass-card rounded-2xl p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -1059,9 +1094,48 @@
       const minLow = Math.min(...c.map(x => x.low));
       const distFromHighPct = ((maxHigh - latest.close) / (maxHigh - minLow)) * 100;
 
+      // ATR(14) 計算（ボラティリティ・値幅指標）
+      const pipUnit = pair.includes('JPY') ? 0.01 : pair.includes('XAU') ? 0.1 : 0.0001;
+      const trueRanges = [];
+      for (let i = 1; i < c.length; i++) {
+        const tr = Math.max(
+          c[i].high - c[i].low,
+          Math.abs(c[i].high - c[i - 1].close),
+          Math.abs(c[i].low - c[i - 1].close)
+        );
+        trueRanges.push(tr);
+      }
+      const recentTR = trueRanges.slice(-14);
+      const atrRaw = recentTR.reduce((s, v) => s + v, 0) / recentTR.length;
+      const avgAllTR = trueRanges.reduce((s, v) => s + v, 0) / trueRanges.length;
+      const atrPips = atrRaw / pipUnit;
+      const avgAtrPips = avgAllTR / pipUnit;
+
+      // ボリンジャーバンド(20, 2σ) 計算（スクイーズ/エクスパンション判定）
+      const stdDev20 = Math.sqrt(slice20.reduce((sum, x) => sum + Math.pow(x.close - sma20, 2), 0) / 20);
+      const bbUpper = sma20 + stdDev20 * 2;
+      const bbLower = sma20 - stdDev20 * 2;
+      const bbWidthPips = (bbUpper - bbLower) / pipUnit;
+
+      // エネルギー度（★1〜5）算出
+      const atrRatio = avgAtrPips > 0 ? atrPips / avgAtrPips : 1.0;
+      let energyScore = 3;
+      if (atrRatio >= 1.35) energyScore = 5;
+      else if (atrRatio >= 1.12) energyScore = 4;
+      else if (atrRatio <= 0.72) energyScore = 1;
+      else if (atrRatio <= 0.88) energyScore = 2;
+
+      const energyStars = '★'.repeat(energyScore) + '☆'.repeat(5 - energyScore);
+      const energyLabel = energyScore >= 4 ? '高ボラ・トレンド発生中' : energyScore <= 2 ? 'スクイーズ・値幅停滞' : '標準ボラティリティ';
+
+      // 市場セッション判定（JST基準）
+      const sessionInfo = getMarketSessionJST();
+
       let patternNote = 'トレンド継続波動';
       if (appState.demoScenario === 'double_top' || (distFromHighPct > 12 && distFromHighPct < 38 && latest.close < sma20)) {
         patternNote = '1Hダブルトップ警戒・ネックライン意識';
+      } else if (energyScore <= 2) {
+        patternNote = 'BBスクイーズ中（エネルギー蓄積・ブレイク待ち）';
       } else if (rsi > 68) {
         patternNote = '高値ブレイク・短期過熱感あり';
       } else if (rsi < 32) {
@@ -1076,8 +1150,20 @@
         sma20: sma20.toFixed(decimals),
         smaSlope,
         rsi: rsi.toFixed(1),
-        patternNote
+        patternNote,
+        atrPips: atrPips.toFixed(1),
+        avgAtrPips: avgAtrPips.toFixed(1),
+        bbWidthPips: bbWidthPips.toFixed(1),
+        energyScore,
+        energyStars,
+        energyLabel,
+        sessionInfo
       };
+
+      // ボラティリティ診断バー更新
+      document.getElementById('energy-stars-display').textContent = `${energyStars} (${energyLabel})`;
+      document.getElementById('atr-pips-display').textContent = `${atrPips.toFixed(1)} pips (平均 ${avgAtrPips.toFixed(1)} pips / BB幅 ${bbWidthPips.toFixed(1)} pips)`;
+      document.getElementById('session-status-display').textContent = `${sessionInfo.name}（${sessionInfo.volatilityHint}）`;
 
       const techGrid = document.getElementById('tech-metrics-grid');
       techGrid.innerHTML = `
@@ -1096,119 +1182,143 @@
       `;
     }
 
+    function getMarketSessionJST() {
+      const now = new Date();
+      // UTCからJST(UTC+9)を計算
+      const jstHour = (now.getUTCHours() + 9) % 24;
+      if (jstHour >= 6 && jstHour < 8) {
+        return { name: '早朝オセアニア時間', volatilityHint: '流動性低・スプレッド注意', isLowVol: true };
+      } else if (jstHour >= 8 && jstHour < 12) {
+        return { name: '東京時間・午前（仲値〜前場）', volatilityHint: '実需フローあり・中程度', isLowVol: false };
+      } else if (jstHour >= 12 && jstHour < 15) {
+        return { name: '東京時間・昼休み', volatilityHint: '値動き停滞・レンジ注意', isLowVol: true };
+      } else if (jstHour >= 15 && jstHour < 21) {
+        return { name: '欧州・ロンドン市場時間', volatilityHint: 'トレンド発生・値幅拡大', isLowVol: false };
+      } else {
+        return { name: 'NY市場・指標発表時間帯', volatilityHint: '最大ボラティリティ・急変注意', isLowVol: false };
+      }
+    }
+
     function drawChart() {
       const canvas = document.getElementById('fx-canvas');
+      if (!canvas || !canvas.parentElement) return;
       const rect = canvas.parentElement.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
+      const w = rect.width || canvas.parentElement.clientWidth || 320;
+      const h = rect.height || canvas.parentElement.clientHeight || 192;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
 
       const ctx = canvas.getContext('2d');
       ctx.scale(dpr, dpr);
 
-      const w = rect.width;
-      const h = rect.height;
       ctx.clearRect(0, 0, w, h);
 
       const candles = appState.candles;
       if (!candles || candles.length === 0) return;
 
-      const pad = 16;
-      const maxP = Math.max(...candles.map(c => c.high));
-      const minP = Math.min(...candles.map(c => c.low));
-      const range = maxP - minP || 1;
+      const padX = 14;
+      const padY = 16;
+      const plotW = w - padX * 2;
+      const plotH = h - padY * 2;
 
-      const toY = (val) => h - pad - ((val - minP) / range) * (h - pad * 2);
-      const stepX = (w - pad * 2) / candles.length;
+      const allHighs = candles.map(c => c.high);
+      const allLows = candles.map(c => c.low);
+      const maxPrice = Math.max(...allHighs);
+      const minPrice = Math.min(...allLows);
+      const priceRange = (maxPrice - minPrice) || 0.001;
 
+      const toY = (p) => padY + plotH - ((p - minPrice) / priceRange) * plotH;
+
+      // 背景グリッド線
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
       ctx.lineWidth = 1;
-      for (let i = 1; i <= 3; i++) {
-        const y = (h / 4) * i;
+      for (let i = 0; i <= 4; i++) {
+        const gy = padY + (plotH / 4) * i;
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
+        ctx.moveTo(padX, gy);
+        ctx.lineTo(w - padX, gy);
         ctx.stroke();
       }
 
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      candles.forEach((c, idx) => {
-        if (idx < 19) return;
-        const avg = candles.slice(idx - 19, idx + 1).reduce((s, x) => s + x.close, 0) / 20;
-        const x = pad + idx * stepX + stepX / 2;
-        const y = toY(avg);
-        if (idx === 19) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
+      // 移動平均線 (SMA20) 計算と描画
+      const smaPoints = [];
+      for (let i = 0; i < candles.length; i++) {
+        if (i >= 19) {
+          const slice = candles.slice(i - 19, i + 1);
+          const avg = slice.reduce((s, x) => s + x.close, 0) / 20;
+          smaPoints.push({ idx: i, val: avg });
+        }
+      }
 
-      candles.forEach((c, idx) => {
-        const x = pad + idx * stepX + stepX / 2;
-        const isBull = c.close >= c.open;
-        ctx.strokeStyle = isBull ? '#34d399' : '#fb7185';
-        ctx.fillStyle = isBull ? '#34d399' : '#fb7185';
+      const stepX = plotW / candles.length;
+      const candleW = Math.max(3, stepX * 0.62);
 
+      // ローソク足描画
+      candles.forEach((c, idx) => {
+        const cx = padX + idx * stepX + stepX / 2;
+        const yOpen = toY(c.open);
+        const yClose = toY(c.close);
+        const yHigh = toY(c.high);
+        const yLow = toY(c.low);
+        const isUp = c.close >= c.open;
+
+        ctx.strokeStyle = isUp ? '#10b981' : '#f43f5e';
+        ctx.fillStyle = isUp ? '#10b981' : '#f43f5e';
+        ctx.lineWidth = 1.2;
+
+        // ヒゲ
         ctx.beginPath();
-        ctx.moveTo(x, toY(c.high));
-        ctx.lineTo(x, toY(c.low));
+        ctx.moveTo(cx, yHigh);
+        ctx.lineTo(cx, yLow);
         ctx.stroke();
 
-        const bodyTop = toY(Math.max(c.open, c.close));
-        const bodyBot = toY(Math.min(c.open, c.close));
-        const bodyH = Math.max(2, bodyBot - bodyTop);
-        const bodyW = Math.max(3, stepX * 0.6);
-        ctx.fillRect(x - bodyW / 2, bodyTop, bodyW, bodyH);
+        // 実体
+        const bodyTop = Math.min(yOpen, yClose);
+        const bodyH = Math.max(2, Math.abs(yClose - yOpen));
+        ctx.fillRect(cx - candleW / 2, bodyTop, candleW, bodyH);
       });
+
+      // SMA20 ライン重ね描き
+      if (smaPoints.length > 1) {
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        smaPoints.forEach((pt, i) => {
+          const sx = padX + pt.idx * stepX + stepX / 2;
+          const sy = toY(pt.val);
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.stroke();
+      }
     }
 
-    window.addEventListener('resize', drawChart);
-
     // ==========================================
-    // 4.5 Finnhub ニュースAPI 自動取得
+    // 5. Gemini API 連携 & ローカルフォールバック推論
     // ==========================================
     async function fetchLatestFinnhubNews(manualTrigger = false) {
       const newsKey = localStorage.getItem(STORAGE_KEYS.NEWS);
       if (!newsKey) {
-        if (manualTrigger) {
-          showToast('Finnhub APIキーが未設定です。右上の「API連携設定」から登録できます。', 'warn');
-        }
-        return [];
+        if (manualTrigger) showToast('API連携設定からFinnhub APIキーを入力すると自動取得できます。', 'warn');
+        return;
       }
-
       try {
-        if (manualTrigger) showToast('Finnhubから最新の為替・金融ニュースを取得中...', 'info');
-        const url = `https://finnhub.io/api/v1/news?category=forex&token=${encodeURIComponent(newsKey)}`;
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const res = await fetch(`https://finnhub.io/api/v1/news?category=forex&token=${encodeURIComponent(newsKey)}`);
         const data = await res.json();
-
         if (Array.isArray(data) && data.length > 0) {
-          const topHeadlines = data.slice(0, 5).map(item => `・${item.headline} (${item.source})`);
-          appState.fetchedNewsHeadlines = topHeadlines;
-
-          const inputEl = document.getElementById('news-input');
-          if (!inputEl.value.trim()) {
-            inputEl.value = `[Finnhub自動取得] ${data[0].headline}`;
+          appState.fetchedNewsHeadlines = data.slice(0, 4).map(item => item.headline);
+          const input = document.getElementById('news-input');
+          if (!input.value.trim() || manualTrigger) {
+            input.value = appState.fetchedNewsHeadlines[0];
           }
-          if (manualTrigger) {
-            showToast(`最新ニュース ${topHeadlines.length}件を取得しました！`, 'success');
-          }
-          return topHeadlines;
+          if (manualTrigger) showToast('Finnhubから最新の為替ヘッドラインを取得しました！', 'success');
         }
-      } catch (err) {
-        console.warn('Finnhub fetch error:', err);
-        if (manualTrigger) {
-          showToast('Finnhubニュースの取得に失敗しました（キーや通信状況を確認してください）。', 'error');
-        }
+      } catch (e) {
+        if (manualTrigger) showToast('Finnhubニュースの取得に失敗しました。', 'error');
       }
-      return [];
     }
 
-    // ==========================================
-    // 5. Gemini API 連携 & 8時間軸総合予測エンジン
-    // ==========================================
     document.getElementById('run-analysis-btn').addEventListener('click', runFullPrediction);
 
     async function runFullPrediction() {
@@ -1217,291 +1327,323 @@
       btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span>解析中...</span>`;
 
       updateAstroData();
-      await fetchOrGenerateMarketData();
-
-      const headlines = await fetchLatestFinnhubNews(false);
+      if (localStorage.getItem(STORAGE_KEYS.NEWS) && appState.fetchedNewsHeadlines.length === 0) {
+        await fetchLatestFinnhubNews(false);
+      }
 
       const geminiKey = localStorage.getItem(STORAGE_KEYS.GEMINI);
-      const userNews = document.getElementById('news-input').value.trim();
-      const combinedNewsContext = [
-        userNews ? `ユーザーメモ: ${userNews}` : '',
-        headlines.length > 0 ? `Finnhub最新為替ニュース:\n${headlines.join('\n')}` : ''
-      ].filter(Boolean).join('\n\n');
-
       try {
+        let result;
         if (geminiKey) {
-          const result = await callGeminiPrediction(geminiKey, combinedNewsContext);
-          appState.predictionResult = result;
-          showToast('Gemini AIによる8時間軸の統合分析が完了しました！', 'success');
+          result = await callGeminiPrediction(geminiKey);
+          showToast('Gemini AI による統合予測（値幅・エネルギー度付き）が完了しました！', 'success');
         } else {
-          appState.predictionResult = generateLocalFallbackPrediction(combinedNewsContext);
-          showToast('ローカル推論エンジンで判定しました（API設定でGemini AI解析が有効になります）。', 'info');
+          result = runLocalHeuristicPrediction();
+          showToast('ローカル推論エンジンで予測を算出しました（Geminiキー設定でさらに高精度化）。', 'info');
         }
-        renderPredictionDashboard();
+        appState.predictionResult = result;
+        renderPredictionDashboard(result);
       } catch (err) {
         console.error(err);
-        appState.predictionResult = generateLocalFallbackPrediction(combinedNewsContext);
-        renderPredictionDashboard();
-        showToast('Gemini API呼び出しでエラーが発生したため、ローカルエンジンで算出しました。', 'warn');
+        const fallback = runLocalHeuristicPrediction();
+        appState.predictionResult = fallback;
+        renderPredictionDashboard(fallback);
+        showToast('AI通信エラーのためローカル推論に切り替えました: ' + err.message, 'warn');
       } finally {
         btn.disabled = false;
         btn.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i><span>総合予測を実行</span>`;
       }
     }
 
-    async function callGeminiPrediction(apiKey, combinedNewsContext) {
-      const a = appState.astro;
+    async function callGeminiPrediction(apiKey) {
       const t = appState.technical;
+      const a = appState.astro;
+      const userNews = document.getElementById('news-input').value.trim();
+      const newsSummary = [userNews, ...appState.fetchedNewsHeadlines].filter(Boolean).join(' / ') || '特筆すべき突発ヘッドラインなし';
 
-      const systemPrompt = `あなたは金融テクニカル分析・ファンダメンタルズ・金融占星術（アストロロジー）を融合させたプロの為替ストラテジストです。
-提供されるリアルタイム天文データ、テクニカル特徴量、ニュースメモをもとに、8つの時間軸（5分〜24時間）それぞれの方向性（UP / DOWN / NEUTRAL）と確信度（50〜85%）、短い理由、および3つの根拠スコアと詳細解説をJSON形式で出力してください。
+      const prompt = `あなたはプロのFXクオンツアナリスト兼マンデーン占星術師です。
+以下のリアルデータに基づき、8つの時間軸（5m, 10m, 30m, 1h, 3h, 6h, 12h, 24h）の方向性・予想変動幅(pips)・エネルギー度・売買タイミング（買い時/売り時/見送り推奨）をJSONで出力してください。
 
-【時間軸ごとの重み付けルール】
-- 超短期（5m, 10m, 30m）: 短期RSIの過熱感、ボイドタイム中の騙し警戒、アセンダント（ASC）の空気感を重視。ボイド中はNEUTRAL（様子見）寄りにする。
-- 中期（1h, 3h, 6h）: チャート形状（ダブルトップ等）と、月×主要天体のアスペクト（90°/180°は荒れ・反転、120°はトレンド伸長）を重視。
-- 長期（12h, 24h）: SMA20の向き、太陽のサインテーマ、月相（新月・満月サイクル）、水星逆行（レンジ・迷走警戒）を重視。`;
+【通貨ペア・テクニカル＆ボラティリティ】
+- 通貨ペア: ${t.pair} / 現在レート: ${t.price}
+- 1H足SMA20傾き: ${t.smaSlope} / RSI(14): ${t.rsi}
+- チャート形状: ${t.patternNote}
+- 1H足ATR(14): ${t.atrPips} pips（通常平均: ${t.avgAtrPips} pips）
+- ボリンジャーバンド(20)幅: ${t.bbWidthPips} pips
+- 相場エネルギー度: ${t.energyScore}/5 (${t.energyLabel})
+- 現在の市場セッション(JST): ${t.sessionInfo.name}（${t.sessionInfo.volatilityHint}）
 
-      const userQuery = `
-通貨ペア: ${t.pair} (現在レート: ${t.price})
-【テクニカル特徴量】
-- 1H SMA20: ${t.sma20} (${t.smaSlope})
-- RSI(14): ${t.rsi}
-- チャート形状判定: ${t.patternNote}
-
-【天文データ (Astronomy Engine算出)】
-- 太陽: ${a.sun}
-- 月: ${a.moon}
-- アセンダント(ASC): ${a.asc}
-- 月相サイクル: ${a.phaseName} (位相角 ${a.moonPhaseAngle}°)
-- ボイドタイム状態: ${a.voidInfo.isVoid ? '現在ボイドタイム中 (' + a.voidInfo.reason + ')' : 'ボイド外 (' + a.voidInfo.reason + ')'}
-- 水星逆行: ${a.mercuryRx ? '逆行中（迷走注意）' : '順行'}
+【天文バイオリズム (Astronomy Engine実測値)】
+- 太陽: ${a.sun} / 月: ${a.moon} / ASC: ${a.asc}
+- 月相: ${a.phaseName} (${a.moonPhaseAngle}°)
+- 水星状態: ${a.mercuryRx ? '逆行中（ダマシ・レンジ警戒）' : '順行'}
+- 月のボイドタイム: ${a.voidInfo.isVoid ? 'ボイド中（' + a.voidInfo.reason + '）' : '通常運行'}
 - 有効アスペクト: ${a.activeAspects.map(x => `${x.pair} ${x.label}`).join(', ') || 'なし'}
 
-【直近ニュース・指標データ】
-${combinedNewsContext || '特段の突発ニュース入力なし（現在の地合いとテクニカル・天体サイクルを中心に判断）'}
-`;
+【ニュース・指標】
+- ${newsSummary}
+
+【判定ルール】
+1. ボイドタイム中、東京時間昼休み、またはATR極小（エネルギー★1〜2）の場合は、無理に方向を出さず「レンジ（様子見）」や「見送り推奨」を積極的に選択し、予想変動幅(pips)を控えめに算出すること。
+2. 時間軸が長いほど予想変動幅(pips)はATRの平方根〜時間比率に応じて大きく見積もること。
+3. 必ず以下のJSONスキーマ厳守で出力してください。`;
 
       const payload = {
-        contents: [{ parts: [{ text: userQuery }] }],
-        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          responseMimeType: "application/json",
+          responseMimeType: 'application/json',
           responseSchema: {
-            type: "OBJECT",
+            type: 'OBJECT',
             properties: {
-              overallBias: { type: "STRING" },
+              overallBias: { type: 'STRING' },
               scores: {
-                type: "OBJECT",
+                type: 'OBJECT',
                 properties: {
-                  technical: { type: "INTEGER" },
-                  news: { type: "INTEGER" },
-                  astro: { type: "INTEGER" }
+                  technical: { type: 'INTEGER' },
+                  news: { type: 'INTEGER' },
+                  astro: { type: 'INTEGER' }
                 },
-                required: ["technical", "news", "astro"]
+                required: ['technical', 'news', 'astro']
               },
               explanations: {
-                type: "OBJECT",
+                type: 'OBJECT',
                 properties: {
-                  technical: { type: "STRING" },
-                  news: { type: "STRING" },
-                  astro: { type: "STRING" }
+                  technical: { type: 'STRING' },
+                  news: { type: 'STRING' },
+                  astro: { type: 'STRING' }
                 },
-                required: ["technical", "news", "astro"]
+                required: ['technical', 'news', 'astro']
               },
               timeframes: {
-                type: "ARRAY",
+                type: 'ARRAY',
                 items: {
-                  type: "OBJECT",
+                  type: 'OBJECT',
                   properties: {
-                    id: { type: "STRING" },
-                    direction: { type: "STRING", enum: ["UP", "DOWN", "NEUTRAL"] },
-                    confidence: { type: "INTEGER" },
-                    note: { type: "STRING" }
+                    id: { type: 'STRING' },
+                    direction: { type: 'STRING', enum: ['UP', 'DOWN', 'RANGE'] },
+                    confidence: { type: 'INTEGER' },
+                    expectedPips: { type: 'STRING' },
+                    energyStars: { type: 'INTEGER' },
+                    actionAdvice: { type: 'STRING' },
+                    note: { type: 'STRING' }
                   },
-                  required: ["id", "direction", "confidence", "note"]
+                  required: ['id', 'direction', 'confidence', 'expectedPips', 'energyStars', 'actionAdvice', 'note']
                 }
               }
             },
-            required: ["overallBias", "scores", "explanations", "timeframes"]
+            required: ['overallBias', 'scores', 'explanations', 'timeframes']
           }
         }
       };
 
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(apiUrl, {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) throw new Error('Empty AI response');
-      return JSON.parse(rawText);
+      const json = await res.json();
+      const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error('空のレスポンス');
+      return JSON.parse(text);
     }
 
-    // ローカル推論エンジン（API未設定時用）
-    function generateLocalFallbackPrediction(combinedNewsContext) {
-      const a = appState.astro;
+    function runLocalHeuristicPrediction() {
       const t = appState.technical;
+      const a = appState.astro;
+      const baseAtr = parseFloat(t.atrPips) || 15.0;
       const isUpTrend = t.smaSlope.includes('上向き');
       const isDoubleTop = t.patternNote.includes('ダブルトップ');
-      const isVoid = a.voidInfo.isVoid;
-      const hasTenseAspect = a.activeAspects.some(x => x.type === 'tense');
+      const isLowEnergy = t.energyScore <= 2 || t.sessionInfo.isLowVol || a.voidInfo.isVoid;
+
+      const scaleMap = {
+        '5m': 0.25, '10m': 0.35, '30m': 0.65,
+        '1h': 1.0, '3h': 1.65, '6h': 2.3,
+        '12h': 3.2, '24h': 4.4
+      };
 
       const tfResults = TIMEFRAMES.map(tf => {
-        let dir = isUpTrend ? 'UP' : 'DOWN';
-        let conf = 62;
-        let note = isUpTrend ? 'SMA20上向き支持' : '戻り売り圧力継続';
+        const mult = scaleMap[tf.id] || 1.0;
+        const lowPips = Math.max(2, Math.round(baseAtr * mult * 0.55));
+        const highPips = Math.max(lowPips + 2, Math.round(baseAtr * mult * 1.15));
+        const expectedPips = `±${lowPips}〜${highPips} pips`;
 
-        if (tf.category === '超短期') {
-          if (isVoid) {
-            dir = 'NEUTRAL';
-            conf = 50;
-            note = 'ボイドタイム中の騙し警戒';
-          } else if (parseFloat(t.rsi) > 68) {
-            dir = 'DOWN';
-            conf = 61;
-            note = `RSI(${t.rsi})過熱の自律調整`;
-          } else {
-            note = `ASC${a.asc.slice(0, 3)}の短期波動`;
-          }
-        } else if (tf.category === '中期') {
-          if (isDoubleTop) {
-            dir = 'DOWN';
-            conf = 71;
-            note = '1Hダブルトップ形成警戒';
-          } else if (hasTenseAspect) {
-            dir = 'NEUTRAL';
-            conf = 53;
-            note = '月ハード角で上下波乱';
-          } else {
-            conf = 66;
-            note = '中期トレンド順行';
-          }
+        let direction = 'RANGE';
+        let confidence = 54;
+        let energyStars = t.energyScore;
+        let actionAdvice = '様子見・ブレイク待ち';
+        let note = `${t.sessionInfo.name}。値幅は限定的な見込み。`;
+
+        if (a.voidInfo.isVoid && tf.minutes <= 60) {
+          direction = 'RANGE';
+          confidence = 50;
+          energyStars = Math.max(1, energyStars - 1);
+          actionAdvice = '見送り推奨（ボイド中）';
+          note = '月のボイドタイム中のため方向感が定まらずダマシに注意。';
+        } else if (isLowEnergy && tf.minutes <= 180) {
+          direction = 'RANGE';
+          confidence = 52;
+          actionAdvice = '見送り推奨（エネルギー不足）';
+          note = `ATR(${t.atrPips}pips)低下＋${t.sessionInfo.name}のため小動き想定。`;
+        } else if (isDoubleTop && tf.minutes >= 30 && tf.minutes <= 360) {
+          direction = 'DOWN';
+          confidence = 68;
+          actionAdvice = '戻り売り警戒（ネック割れ注目）';
+          note = `1Hダブルトップ警戒水準。反落時は最大${highPips}pips程度の下値余地。`;
+        } else if (isUpTrend) {
+          direction = 'UP';
+          confidence = tf.minutes >= 720 ? 72 : 63;
+          actionAdvice = energyStars >= 4 ? '押し目買い好機' : '浅い押し目狙い';
+          note = `SMA20上向き基調。${a.sun}のテーマに沿い底堅い展開。`;
         } else {
-          if (a.mercuryRx) {
-            dir = 'NEUTRAL';
-            conf = 54;
-            note = '水星逆行によるレンジ迷走';
-          } else {
-            dir = isUpTrend ? 'UP' : 'DOWN';
-            conf = 68;
-            note = `${a.phaseName.split('（')[0]}×日足基調`;
-          }
+          direction = 'DOWN';
+          confidence = 61;
+          actionAdvice = '戻り売り目線';
+          note = `SMA20下向き。上値重く${expectedPips}のレンジ内で軟調推移。`;
         }
-        return { id: tf.id, direction: dir, confidence: conf, note };
+
+        return {
+          id: tf.id,
+          direction,
+          confidence,
+          expectedPips,
+          energyStars,
+          actionAdvice,
+          note
+        };
       });
 
       return {
-        overallBias: isDoubleTop ? '短期調整・戻り売り警戒' : isUpTrend ? '押し目買い優位（ボイド注意）' : '様子見・レンジ想定',
+        overallBias: isLowEnergy
+          ? `エネルギー停滞中（ATR ${t.atrPips}pips / 動意待ち）`
+          : isDoubleTop
+            ? '短期反落警戒（ダブルトップ×星回り転換）'
+            : isUpTrend
+              ? '上昇バイアス優勢（押し目買い基調）'
+              : '軟調・戻り売りバイアス',
         scores: {
-          technical: isDoubleTop ? 76 : 68,
-          news: combinedNewsContext ? 74 : 52,
-          astro: isVoid || hasTenseAspect ? 74 : 64
+          technical: isLowEnergy ? 45 : 72,
+          news: document.getElementById('news-input').value.trim() ? 68 : 40,
+          astro: a.voidInfo.isVoid || a.activeAspects.length > 0 ? 70 : 50
         },
         explanations: {
-          technical: `現在レート ${t.price} に対し、1時間足SMA20（${t.sma20}）は${t.smaSlope}となっています。RSI(14)は ${t.rsi} で推移しており、波形パターンからは「${t.patternNote}」が検出されています。特に1〜6時間足では直近高値・安値のブレイク成否が分岐点になります。`,
-          news: combinedNewsContext
-            ? `取得・入力されたニュース情報（${combinedNewsContext.split('\n')[0]}）を織り込む展開です。短期足では材料への初期反応が出やすく、ロンドン・NY市場の参加者が増える時間帯に向けて方向感が試されます。`
-            : `現在、個別の突発ニュースメモは未入力です。主要な経済指標発表前はテクニカルの節目で一旦ポジション調整が入りやすいため、ロット管理を徹底してください。`,
-          astro: `太陽は${a.sun}に位置し、1日単位の基調を形成。月は${a.moon}（${a.phaseName}）にあり、日中のボラティリティを支配しています。${isVoid ? '【重要】現在は月のボイドタイム中のため、ブレイクの騙しや方向感のブレに最大限の警戒が必要です。' : '現在は有効アスペクト時間帯で、素直な値動きが出やすい星回りです。'}`
+          technical: `現在レート ${t.price}。1時間足ATRは ${t.atrPips} pips（通常平均 ${t.avgAtrPips} pips）、ボリンジャーバンド幅は ${t.bbWidthPips} pips でエネルギー度は「${t.energyStars}（${t.energyLabel}）」です。また現在は「${t.sessionInfo.name}」にあたるため、${t.sessionInfo.volatilityHint}の傾向があります。`,
+          news: document.getElementById('news-input').value.trim()
+            ? `入力・取得ヘッドライン「${document.getElementById('news-input').value.trim()}」を意識した値動きです。指標発表前後はATRが急拡大しやすいため、エネルギー度★4以上への変化に注目してください。`
+            : '現在、突発的な重要ヘッドラインは未入力です。市場時間帯の流動性とテクニカルの節目を優先して利確・損切り幅（予想pips内）を設定するのが有効です。',
+          astro: `太陽は${a.sun}、月は${a.moon}、アセンダントは${a.asc}に位置しています。月相は「${a.phaseName}」、水星は${a.mercuryRx ? '逆行中のためブレイクのダマシに警戒が必要' : '順行で素直なトレンドが出やすい状態'}です。${a.voidInfo.isVoid ? '現在ボイドタイム中のため新規エントリーは見送り推奨です。' : 'ボイドタイム外のため、星回りのエネルギーは正常に作用します。'}`
         },
         timeframes: tfResults
       };
     }
 
     // ==========================================
-    // 6. ダッシュボード＆タブ描画
+    // 6. ダッシュボード描画 & タブ切り替え
     // ==========================================
+    function renderInitialTimeframePlaceholders() {
+      const grid = document.getElementById('timeframes-grid');
+      grid.innerHTML = TIMEFRAMES.map(tf => {
+        const hasAlarm = Boolean(appState.alarms[tf.id]);
+        return `
+          <div class="p-3.5 rounded-2xl bg-cosmic-900/80 border border-slate-800 flex flex-col justify-between space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-300">${tf.label}</span>
+              <button type="button" onclick="toggleTimeframeAlarm('${tf.id}')"
+                class="px-2 py-0.5 rounded-lg text-[10px] font-medium border transition cursor-pointer ${hasAlarm ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'}">
+                <i class="fa-solid fa-bell mr-0.5"></i>${hasAlarm ? '稼働中' : '通知'}
+              </button>
+            </div>
+            <div class="py-2 text-center text-slate-500 text-xs">
+              -- 待機中 --
+            </div>
+            <div class="text-[10px] text-slate-500 border-t border-slate-800/80 pt-1.5">
+              ${tf.weightDesc}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
     function refreshTimeframeCards() {
       if (appState.predictionResult) {
-        renderPredictionDashboard();
+        renderPredictionDashboard(appState.predictionResult);
       } else {
         renderInitialTimeframePlaceholders();
       }
     }
 
-    function renderInitialTimeframePlaceholders() {
-      const grid = document.getElementById('timeframes-grid');
-      grid.innerHTML = TIMEFRAMES.map(tf => {
-        const hasAlarm = Boolean(appState.alarms[tf.id]);
-        const alarmBtnCls = hasAlarm
-          ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/30'
-          : 'bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-amber-300';
+    function renderPredictionDashboard(res) {
+      document.getElementById('overall-bias-badge').textContent = `総合判定: ${res.overallBias}`;
+      document.getElementById('overall-bias-badge').className = 'px-3 py-1.5 rounded-xl bg-indigo-950/80 border border-indigo-500/40 text-xs font-bold text-indigo-200';
 
-        return `
-        <div class="p-3.5 rounded-xl bg-cosmic-900/80 border border-slate-800 flex flex-col justify-between">
-          <div class="flex items-center justify-between gap-1">
-            <span class="text-xs font-bold text-slate-300">${tf.label}</span>
-            <button type="button" onclick="toggleTimeframeAlarm('${tf.id}')" title="${tf.label}後にお知らせタイマーをセット"
-              class="px-2 py-0.5 rounded-lg text-[10px] transition cursor-pointer flex items-center gap-1 ${alarmBtnCls}">
-              <i class="fa-solid ${hasAlarm ? 'fa-bell fa-shake' : 'fa-bell'}"></i>
-              <span>${hasAlarm ? 'ON' : '通知'}</span>
-            </button>
-          </div>
-          <div class="my-3 text-center">
-            <div class="text-lg font-bold text-slate-500">--</div>
-            <div class="text-[11px] text-slate-500">待機中</div>
-          </div>
-          <div class="text-[10px] text-slate-500 leading-tight">${tf.weightDesc}</div>
-        </div>
-      `;
-      }).join('');
-    }
-
-    function renderPredictionDashboard() {
-      const res = appState.predictionResult;
-      if (!res) return;
-
-      document.getElementById('overall-bias-badge').innerHTML = `
-        <i class="fa-solid fa-compass text-amber-400 mr-1.5"></i>総合見解: <span class="text-white ml-1">${res.overallBias}</span>
-      `;
-
-      document.getElementById('score-tech').textContent = `${res.scores.technical}%`;
-      document.getElementById('score-news').textContent = `${res.scores.news}%`;
-      document.getElementById('score-astro').textContent = `${res.scores.astro}%`;
+      document.getElementById('score-tech').textContent = `${res.scores?.technical ?? '--'}%`;
+      document.getElementById('score-news').textContent = `${res.scores?.news ?? '--'}%`;
+      document.getElementById('score-astro').textContent = `${res.scores?.astro ?? '--'}%`;
 
       const grid = document.getElementById('timeframes-grid');
       grid.innerHTML = TIMEFRAMES.map(tfMeta => {
-        const item = res.timeframes.find(x => x.id === tfMeta.id) || { direction: 'NEUTRAL', confidence: 50, note: '様子見' };
-        let iconHtml = `<i class="fa-solid fa-arrow-right text-amber-400"></i> 様子見`;
-        let cardBorder = 'border-amber-500/30 bg-amber-950/10';
-        let textColor = 'text-amber-300';
-
-        if (item.direction === 'UP') {
-          iconHtml = `<i class="fa-solid fa-arrow-trend-up text-emerald-400"></i> 上昇`;
-          cardBorder = 'border-emerald-500/40 bg-emerald-950/20';
-          textColor = 'text-emerald-300';
-        } else if (item.direction === 'DOWN') {
-          iconHtml = `<i class="fa-solid fa-arrow-trend-down text-rose-400"></i> 下降`;
-          cardBorder = 'border-rose-500/40 bg-rose-950/20';
-          textColor = 'text-rose-300';
-        }
+        const item = res.timeframes.find(x => x.id === tfMeta.id) || {
+          direction: 'RANGE',
+          confidence: 50,
+          expectedPips: '±5〜10 pips',
+          energyStars: 2,
+          actionAdvice: '様子見',
+          note: 'データ不足'
+        };
 
         const hasAlarm = Boolean(appState.alarms[tfMeta.id]);
-        const alarmBtnCls = hasAlarm
-          ? 'bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/30'
-          : 'bg-slate-900/90 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border border-slate-700/70';
+        let dirIcon = '→ 様子見';
+        let dirColor = 'text-amber-400';
+        let cardBorder = 'border-slate-700/80';
+
+        if (item.direction === 'UP') {
+          dirIcon = '↗ 上昇';
+          dirColor = 'text-emerald-400';
+          cardBorder = 'border-emerald-500/35';
+        } else if (item.direction === 'DOWN') {
+          dirIcon = '↘ 下降';
+          dirColor = 'text-rose-400';
+          cardBorder = 'border-rose-500/35';
+        }
+
+        const starsCount = Math.min(5, Math.max(1, item.energyStars || 3));
+        const starsStr = '★'.repeat(starsCount) + '☆'.repeat(5 - starsCount);
+        const isSkip = (item.actionAdvice || '').includes('見送り') || starsCount <= 2;
 
         return `
-          <div class="p-3.5 rounded-xl border ${cardBorder} flex flex-col justify-between transition hover:scale-[1.02]">
+          <div class="p-3.5 rounded-2xl bg-cosmic-900/90 border ${cardBorder} flex flex-col justify-between space-y-2 shadow-md">
             <div class="flex items-center justify-between gap-1">
               <span class="text-xs font-bold text-white">${tfMeta.label}</span>
-              <button type="button" onclick="toggleTimeframeAlarm('${tfMeta.id}')" title="${tfMeta.label}後にお知らせタイマーをセット"
-                class="px-2 py-0.5 rounded-lg text-[10px] transition cursor-pointer flex items-center gap-1 ${alarmBtnCls}">
-                <i class="fa-solid ${hasAlarm ? 'fa-bell fa-shake' : 'fa-bell'}"></i>
-                <span>${hasAlarm ? 'ON' : '通知'}</span>
+              <button type="button" onclick="toggleTimeframeAlarm('${tfMeta.id}')"
+                class="px-2 py-0.5 rounded-lg text-[10px] font-medium border transition cursor-pointer ${hasAlarm ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'}">
+                <i class="fa-solid fa-bell mr-0.5"></i>${hasAlarm ? '稼働中' : '通知'}
               </button>
             </div>
-            <div class="my-2.5 text-center">
-              <div class="text-base font-bold ${textColor}">${iconHtml}</div>
-              <div class="text-xs font-mono font-semibold text-slate-300 mt-0.5">確信度 ${item.confidence}%</div>
+
+            <div class="text-center py-1">
+              <div class="text-base sm:text-lg font-extrabold ${dirColor}">${dirIcon}</div>
+              <div class="text-[11px] text-slate-300 font-medium">確信度 ${item.confidence}%</div>
             </div>
-            <div class="text-[11px] text-slate-300 bg-cosmic-950/60 p-1.5 rounded-lg leading-snug">
+
+            <!-- 予想値幅(pips) & エネルギー度 -->
+            <div class="p-2 rounded-xl bg-cosmic-950/90 border border-slate-800/90 space-y-1 text-[11px]">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">予想幅:</span>
+                <span class="font-mono font-bold text-sky-300">${item.expectedPips || '--'}</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">熱量:</span>
+                <span class="text-amber-400 tracking-tighter">${starsStr}</span>
+              </div>
+              <div class="pt-1 border-t border-slate-800/80 text-center font-bold ${isSkip ? 'text-amber-300' : item.direction === 'UP' ? 'text-emerald-300' : 'text-rose-300'}">
+                ${item.actionAdvice || 'タイミング待ち'}
+              </div>
+            </div>
+
+            <p class="text-[11px] text-slate-300 leading-snug bg-slate-900/70 p-2 rounded-xl border border-slate-800/60">
               ${item.note}
-            </div>
+            </p>
           </div>
         `;
       }).join('');
@@ -1523,6 +1665,11 @@ ${combinedNewsContext || '特段の突発ニュース入力なし（現在の地
       const res = appState.predictionResult;
       if (!res) return;
 
+      // 'tech' を 'technical' にマッピングして undefined を防止
+      const dataKey = tabKey === 'tech' ? 'technical' : tabKey;
+      const scoreVal = res.scores?.[dataKey] ?? '--';
+      const explanationText = res.explanations?.[dataKey] || '解説データがありません。';
+
       const area = document.getElementById('tab-content-area');
       const titles = {
         tech: { title: 'テクニカル・チャート形状分析', icon: 'fa-chart-candlestick', color: 'text-indigo-400' },
@@ -1535,25 +1682,45 @@ ${combinedNewsContext || '特段の突発ニュース入力なし（現在の地
         <div class="p-4 rounded-xl bg-cosmic-900/90 border border-slate-800 space-y-2">
           <div class="flex items-center gap-2 font-bold ${meta.color}">
             <i class="fa-solid ${meta.icon}"></i>
-            <span>${meta.title}（影響度スコア: ${res.scores[tabKey]}%）</span>
+            <span>${meta.title}（影響度スコア: ${scoreVal}%）</span>
           </div>
-          <p class="text-slate-200 leading-relaxed">${res.explanations[tabKey]}</p>
+          <p class="text-slate-200 leading-relaxed">${explanationText}</p>
         </div>
       `;
     }
 
     // ==========================================
-    // 7. 初期化
+    // 7. アプリケーション初期化 & イベント登録
     // ==========================================
-    window.addEventListener('DOMContentLoaded', () => {
+    function initApp() {
       updateApiBadges();
       renderInitialTimeframePlaceholders();
       updateAstroData();
       fetchOrGenerateMarketData();
 
-      document.getElementById('pair-select').addEventListener('change', fetchOrGenerateMarketData);
-      document.getElementById('location-select').addEventListener('change', updateAstroData);
-    });
+      document.getElementById('pair-select').addEventListener('change', () => {
+        fetchOrGenerateMarketData();
+      });
+
+      document.getElementById('location-select').addEventListener('change', () => {
+        updateAstroData();
+      });
+
+      window.addEventListener('resize', () => {
+        drawChart();
+      });
+
+      // 1分ごとに天文データと現在時刻を自動リフレッシュ
+      setInterval(() => {
+        updateAstroData();
+      }, 60000);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
   </script>
 </body>
 </html>
