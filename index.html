@@ -306,13 +306,13 @@
               <span id="entry-validity-tag" class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">
                 有効期限: --:--（次足確定まで固定）
               </span>
-              <span id="entry-alignment-tag" class="text-xs text-slate-400">確定足ベース・安全装置フィルター待機</span>
+              <span id="entry-alignment-tag" class="text-xs text-slate-400">確定足ベース・実戦バランス調整済</span>
             </div>
             <h3 id="entry-decision-title" class="text-base sm:text-xl font-extrabold text-white mt-1">
               「総合予測を実行」を押すと売買サインを判定します
             </h3>
             <p id="entry-decision-reason" class="text-xs text-slate-300 mt-1 leading-relaxed">
-              未確定足を除外した確定足データのみを使用し、順張りルール＋アストロ安全装置フィルター（ボイド・ハードアスペクト減点）でダマシを弾きます。
+              未確定足を除外した確定足データとSMA20の順張りトレンドを軸に判定し、ボイドタイムやハードアスペクト時は「ロット調整・注意喚起」としてチャンスを逃さず表示します。
             </p>
           </div>
         </div>
@@ -395,7 +395,7 @@
       </div>
     </section>
 
-    <!-- 予測スナップショット履歴メモ（新規追加） -->
+    <!-- 予測スナップショット履歴メモ -->
     <section class="glass-card rounded-2xl p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
@@ -1023,11 +1023,11 @@
       const voidBadge = document.getElementById('void-badge');
 
       if (a.voidInfo.isVoid) {
-        voidCard.className = 'mb-4 p-3 rounded-xl bg-rose-950/50 border border-rose-500/40 flex items-center justify-between';
-        voidText.className = 'text-xs sm:text-sm font-bold text-rose-300 mt-0.5';
+        voidCard.className = 'mb-4 p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 flex items-center justify-between';
+        voidText.className = 'text-xs sm:text-sm font-bold text-amber-300 mt-0.5';
         voidText.textContent = a.voidInfo.reason;
-        voidBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-500/20 text-rose-300 shrink-0 ml-2';
-        voidBadge.textContent = 'ボイド警戒';
+        voidBadge.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-amber-500/20 text-amber-300 shrink-0 ml-2';
+        voidBadge.textContent = 'ボイド注意(軽量推奨)';
       } else {
         voidCard.className = 'mb-4 p-3 rounded-xl bg-indigo-950/60 border border-indigo-500/30 flex items-center justify-between';
         voidText.className = 'text-xs sm:text-sm font-bold text-emerald-300 mt-0.5';
@@ -1228,10 +1228,10 @@
 
       const atrRatio = avgAtrPips > 0 ? atrPips / avgAtrPips : 1.0;
       let energyScore = 3;
-      if (atrRatio >= 1.35) energyScore = 5;
-      else if (atrRatio >= 1.10) energyScore = 4;
-      else if (atrRatio <= 0.65) energyScore = 1;
-      else if (atrRatio <= 0.82) energyScore = 2;
+      if (atrRatio >= 1.30) energyScore = 5;
+      else if (atrRatio >= 1.05) energyScore = 4;
+      else if (atrRatio <= 0.60) energyScore = 1;
+      else if (atrRatio <= 0.78) energyScore = 2;
 
       // 順張り判定＆撤退ライン（損切り目安）の算出
       const isAboveSma = latest.close >= sma20;
@@ -1240,8 +1240,8 @@
       if (isSmaUp && isAboveSma) trendRegime = 'UPTREND';
       else if (!isSmaUp && !isAboveSma) trendRegime = 'DOWNTREND';
 
-      // じわじわ綺麗に伸びる順張りトレンド中は、値幅が落ち着いていても★3を確保して機会損失を防ぐ
-      if (trendRegime !== 'RANGE' && energyScore === 2) {
+      // トレンド発生中または直近ボラが一定以上なら★3以上を確保して機会損失を防ぐ
+      if ((trendRegime !== 'RANGE' || atrPips >= 8.0) && energyScore === 2) {
         energyScore = 3;
       }
 
@@ -1269,19 +1269,21 @@
         stopLossNote = `上下レンジ抜け警戒`;
       }
 
+      const defaultTargetPips = `±${Math.max(3, Math.round(atrPips * 0.55))}〜${Math.max(6, Math.round(atrPips * 1.15))} pips`;
+
       let patternNote = 'トレンド継続波動';
       if (appState.demoScenario === 'double_top' || (distFromHighPct > 12 && distFromHighPct < 38 && latest.close < sma20)) {
         patternNote = '1Hダブルトップ警戒（ネック確定待ち）';
       } else if (energyScore <= 2) {
         patternNote = 'BBスクイーズ中（エネルギー蓄積・ブレイク待ち）';
-      } else if (rsi > 70 && trendRegime === 'UPTREND') {
-        patternNote = '強い上昇トレンド中の過熱圏（逆張り売り禁止・押し目待ち）';
-      } else if (rsi < 30 && trendRegime === 'DOWNTREND') {
-        patternNote = '強い下降トレンド中の売られすぎ（逆張り買い禁止・戻り待ち）';
+      } else if (rsi > 72 && trendRegime === 'UPTREND') {
+        patternNote = '強い上昇トレンド中の過熱圏（押し目待ち）';
+      } else if (rsi < 28 && trendRegime === 'DOWNTREND') {
+        patternNote = '強い下降トレンド中の売られすぎ（戻り待ち）';
       } else if (rsi > 68) {
-        patternNote = '高値ブレイク・短期過熱感あり';
+        patternNote = '高値ブレイク・上昇モメンタム継続';
       } else if (rsi < 32) {
-        patternNote = '売られすぎ水準・自律反発警戒';
+        patternNote = '安値トライ・下降モメンタム継続';
       }
 
       document.getElementById('current-price-display').textContent = `${latest.close.toFixed(decimals)} (確定値)`;
@@ -1294,9 +1296,11 @@
         sma20: sma20.toFixed(decimals),
         smaSlope,
         isAboveSma,
+        isSmaUp,
         trendRegime,
         stopLossPrice,
         stopLossNote,
+        defaultTargetPips,
         rsi: rsi.toFixed(1),
         patternNote,
         atrPips: atrPips.toFixed(1),
@@ -1320,7 +1324,7 @@
         </div>
         <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800">
           <div class="text-slate-400 text-[11px]">RSI (14)</div>
-          <div class="font-bold ${rsi > 70 ? 'text-rose-400' : rsi < 30 ? 'text-emerald-400' : 'text-indigo-300'} mt-0.5">${rsi.toFixed(1)}</div>
+          <div class="font-bold ${rsi > 72 ? 'text-rose-400' : rsi < 28 ? 'text-emerald-400' : 'text-indigo-300'} mt-0.5">${rsi.toFixed(1)}</div>
         </div>
         <div class="p-2.5 rounded-xl bg-cosmic-900/90 border border-slate-800 col-span-2">
           <div class="text-slate-400 text-[11px]">自動抽出チャート形状</div>
@@ -1476,7 +1480,7 @@
         let result;
         if (geminiKey) {
           result = await callGeminiPrediction(geminiKey);
-          showToast('Gemini AI による統合予測（エントリー判定付き）が完了しました！', 'success');
+          showToast('Gemini AI による統合予測（実戦バランス調整済）が完了しました！', 'success');
         } else {
           result = runLocalHeuristicPrediction();
           showToast('ローカル推論エンジンで予測を算出しました（Geminiキー設定でさらに高精度化）。', 'info');
@@ -1503,23 +1507,21 @@
       const userNews = document.getElementById('news-input').value.trim();
       const newsSummary = [userNews, ...appState.fetchedNewsHeadlines].filter(Boolean).join(' / ') || '特筆すべき突発ヘッドラインなし';
 
-      const prompt = `あなたは冷静で規律を重んじる、順張り（トレンドフォロー）専門のFXアナリストです。
-提供された「確定足ベースのテクニカルデータ」「ニュース」「天文（アストロ）データ」を統合し、最も勝率が高く、かつ「だまし」を回避できる戦略をJSONで出力してください。
+      const prompt = `あなたは実戦的で規律のある、順張り（トレンドフォロー）専門のFXアナリストです。
+提供された「確定足ベースのテクニカルデータ」「ニュース」「天文（アストロ）データ」を統合し、相場の実際の動きを逃さず、かつ無謀な逆張りを防ぐ戦略をJSONで出力してください。
 
-【絶対遵守のトレードルール】
-1. 順張りの徹底（逆張り禁止）：
-   - 移動平均線（SMA20）が上向き、かつ確定足価格がSMA20より上にある場合（現在状態: ${t.trendRegime}）、原則として「DOWN（売り）」のサインを出してはならない。
-   - RSIが70以上の過熱圏にある場合でも、強い上昇トレンド中の可能性があるため「売り時」とはせず、「過熱感があるため押し目待ち（見送り推奨）」と判定すること。
-   - 下降トレンド（SMA20が下向き＆価格が下）の場合も同様に、安易な「買い時」は出さず「戻り売り待ち（見送り推奨）」とすること。
-2. 「だまし」回避と確定足ベースの判断：
-   - ローソク足の形状（ダブルトップなど）は、ネックラインを明確に割り込んで確定するまでは「警戒」に留め、フライングでエントリー推奨を出さないこと。
-3. 天文（アストロ）データの活用ルール（リスク管理フィルター）：
-   - アストロデータは「上がる・下がる」の方向性を決めるためではなく、「相場の荒れやすさ（ボラティリティ）とダマシの警戒度」を測る安全装置フィルターとして使用すること。
-   - 「ハードアスペクト（90°、180°など）」「ボイドタイム」「水星逆行」が有効な場合は、だましが発生しやすいため、確信度を15〜20%引き下げ、基準を満たさない場合は積極的に「見送り推奨」とすること。
-4. 出力のトーン＆マナー：
+【トレード判定ルール（実戦バランス版）】
+1. 順張りの徹底と素直なトレンド反映：
+   - 現在のトレンド判定は「${t.trendRegime}」（SMA20: ${t.sma20} / 傾き: ${t.smaSlope} / 価格位置: ${t.isAboveSma ? 'SMA20より上' : 'SMA20より下'}）です。
+   - 「UPTREND」の時は、過度な警戒で全時間軸をRANGEに逃げるのではなく、1H・3H・6Hなどのトレンド時間軸に素直に「UP」を判定してください（逆張りのDOWNは禁止）。
+   - 「DOWNTREND」の時は、同様に1H・3H・6Hなどに素直に「DOWN」を判定してください（逆張りのUPは禁止）。
+   - 「RANGE」の時でも、価格がSMA20より上にあれば上抜け警戒、下にあれば下抜け警戒として、無意味な「全て様子見」を避けてください。
+2. 天文（アストロ）データの活用ルール（注意喚起・ロット調整フィルター）：
+   - アストロデータは「相場の方向を消すもの」ではなく、「ボラティリティの荒れやすさやロット調整の目安」として使います。
+   - 「ボイドタイム」「ハードアスペクト（90°、180°）」「水星逆行」が有効な場合でも、テクニカルのトレンドが出ていれば方向（UP/DOWN）自体は維持し、actionAdviceに「（ボイド注意・軽量）」などと添えてください。
+3. 出力のトーン＆マナー：
    - **すべてのテキスト項目は必ず自然な日本語で記述すること（英語での出力は厳禁）。**
-   - 曖昧な相場や条件が揃っていない時は、無理に「買い時」「売り時」を出さず、堂々と「見送り推奨」を選択すること。
-   - 撤退ライン（${t.stopLossNote}）も考慮した解説にすること。
+   - 撤退ライン（${t.stopLossNote}）を踏まえた実践的なアドバイスにすること。
 
 【確定足テクニカル＆ボラティリティデータ】
 - 通貨ペア: ${t.pair} / 1H確定足終値: ${t.price}
@@ -1533,8 +1535,8 @@
 【天文バイオリズム (Astronomy Engine実測値)】
 - 太陽: ${a.sun} / 月: ${a.moon} / ASC: ${a.asc}
 - 月相: ${a.phaseName} (${a.moonPhaseAngle}°)
-- 水星状態: ${a.mercuryRx ? '逆行中（安全装置作動・レンジ警戒）' : '順行'}
-- 月のボイドタイム: ${a.voidInfo.isVoid ? 'ボイド中（安全装置作動・見送り推奨）' : '通常運行'}
+- 水星状態: ${a.mercuryRx ? '逆行中（ダマシ注意・軽量推奨）' : '順行'}
+- 月のボイドタイム: ${a.voidInfo.isVoid ? 'ボイド中（ボラ不安定・軽量ロット推奨）' : '通常運行'}
 - 有効アスペクト: ${a.activeAspects.map(x => `${x.pair} ${x.label}（${x.peakText} / 残り約${x.remHours}時間継続）`).join(', ') || 'なし'}
 
 【ニュース・指標】
@@ -1543,12 +1545,12 @@
       const payload = {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.15,
+          temperature: 0.2,
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',
             properties: {
-              overallBias: { type: 'STRING', description: '全体の総合判定（必ず日本語で簡潔に記述。例：上昇トレンド継続・押し目待ち）' },
+              overallBias: { type: 'STRING', description: '全体の総合判定（必ず日本語で簡潔に記述。例：順張り上昇トレンド・押し目買い好機）' },
               stopLossPrice: { type: 'STRING', description: '撤退ライン（損切り目安レート・必ず日本語または数値で簡潔に）' },
               scores: {
                 type: 'OBJECT',
@@ -1564,7 +1566,7 @@
                 properties: {
                   technical: { type: 'STRING', description: '確定足テクニカル・順張り分析・撤退ライン解説（必ず日本語）' },
                   news: { type: 'STRING', description: 'ニュース・経済指標の詳細解説（英語ニュースも日本語に翻訳して記述）' },
-                  astro: { type: 'STRING', description: 'アストロ安全装置フィルター（ハードアスペクト・ボイド・水星逆行の警戒度）解説（必ず日本語）' }
+                  astro: { type: 'STRING', description: 'アストロ注意喚起フィルター（ハードアスペクト・ボイド・水星逆行の警戒度）解説（必ず日本語）' }
                 },
                 required: ['technical', 'news', 'astro']
               },
@@ -1576,9 +1578,9 @@
                     id: { type: 'STRING' },
                     direction: { type: 'STRING', enum: ['UP', 'DOWN', 'RANGE'] },
                     confidence: { type: 'INTEGER' },
-                    expectedPips: { type: 'STRING', description: '予想変動幅（例: ±5〜10 pips）' },
+                    expectedPips: { type: 'STRING', description: '予想変動幅（例: ±6〜12 pips）' },
                     energyStars: { type: 'INTEGER' },
-                    actionAdvice: { type: 'STRING', description: '推奨アクション（必ず日本語。例：押し目買い好機、過熱のため押し目待ち、見送り推奨）' },
+                    actionAdvice: { type: 'STRING', description: '推奨アクション（必ず日本語。例：順張り押し目買い、軽量ロット買い狙い、押し目待ち）' },
                     note: { type: 'STRING', description: 'この時間軸の根拠メモ（必ず自然な日本語で記述）' }
                   },
                   required: ['id', 'direction', 'confidence', 'expectedPips', 'energyStars', 'actionAdvice', 'note']
@@ -1604,22 +1606,41 @@
       return applySafetyFilterAndTrendGuard(parsed);
     }
 
-    // プログラム側の鉄壁ガード：逆張り禁止＆アストロ安全装置（適正バランス調整版）
+    // プログラム側の鉄壁ガード：逆張り禁止＆アストロ注意喚起フィルター（機会損失防止・実戦バランス版）
     function applySafetyFilterAndTrendGuard(result) {
       const t = appState.technical;
       const a = appState.astro;
       if (!t || !a || !result || !Array.isArray(result.timeframes)) return result;
 
       const hasTenseAspect = a.activeAspects.some(asp => asp.type === 'tense');
-      // ボイドタイムは強いブレーキ(-18%)、月のハードアスペクトや水星逆行は軽めの注意喚起(-6%)に緩和
-      const riskPenalty = a.voidInfo.isVoid ? 18 : ((hasTenseAspect || a.mercuryRx) ? 6 : 0);
+      // ボイドタイムは方向を消さずに -8% の確信度調整＋注意ラベル付与へ緩和
+      const riskPenalty = a.voidInfo.isVoid ? 8 : ((hasTenseAspect || a.mercuryRx) ? 4 : 0);
       const rsiVal = parseFloat(t.rsi) || 50;
+
+      // もしAIが慎重すぎて1H/3Hまで全部RANGEにしてしまった場合、明確なトレンド時は1H/3Hに順張り方向を補完する
+      const nonRangeCount = result.timeframes.filter(x => x.direction !== 'RANGE').length;
+      if (nonRangeCount === 0 && t.trendRegime !== 'RANGE') {
+        const autoDir = t.trendRegime === 'UPTREND' ? 'UP' : 'DOWN';
+        result.timeframes = result.timeframes.map(tf => {
+          if (['30m', '1h', '3h', '6h'].includes(tf.id)) {
+            return {
+              ...tf,
+              direction: autoDir,
+              confidence: 62,
+              actionAdvice: autoDir === 'UP' ? '順張り押し目買い' : '順張り戻り売り',
+              note: `確定足がSMA20${autoDir === 'UP' ? '上' : '下'}でトレンド継続中のため順張り補完。`
+            };
+          }
+          return tf;
+        });
+      }
 
       result.timeframes = result.timeframes.map(tf => {
         let dir = tf.direction;
-        let conf = Math.max(40, Math.min(92, (tf.confidence || 62) - riskPenalty));
+        let conf = Math.max(45, Math.min(92, (tf.confidence || 62) - riskPenalty));
         let advice = tf.actionAdvice || 'タイミング待ち';
         let note = tf.note || '';
+        const expPips = (tf.expectedPips && tf.expectedPips !== '--') ? tf.expectedPips : t.defaultTargetPips;
 
         // ルール1：順張り徹底（上昇トレンド中の逆張り売り禁止）
         if (t.trendRegime === 'UPTREND' && dir === 'DOWN') {
@@ -1633,17 +1654,21 @@
           advice = '逆張り禁止（戻り待ち）';
           note = `SMA20下向きのため買いサインを自動ブロック。${note}`;
         }
-        // ルール1c：RSI75以上の極端な過熱時のみ押し目待ちに制御（70〜74は順張り継続を許容）
-        if (t.trendRegime === 'UPTREND' && rsiVal >= 75 && dir === 'UP') {
-          advice = '過熱圏・押し目待ち（見送り推奨）';
+        // ルール1c：RSI76以上の極端な過熱時のみ押し目待ちに制御
+        if (t.trendRegime === 'UPTREND' && rsiVal >= 76 && dir === 'UP') {
+          advice = '過熱圏・押し目待ち';
           conf = Math.min(conf, 58);
         }
-        // ボイドタイム中のみ強制見送り推奨
-        if (a.voidInfo.isVoid && !advice.includes('見送り')) {
-          advice = '見送り推奨（ボイド警戒）';
+        // ボイドタイム中は「完全見送り」ではなく「軽量ロット注意」に留めて機会損失を防ぐ
+        if (a.voidInfo.isVoid) {
+          if (dir !== 'RANGE' && !advice.includes('ボイド')) {
+            advice = `${advice}（ボイド注意・軽量）`;
+          } else if (dir === 'RANGE' && !advice.includes('ボイド')) {
+            advice = 'ボイド中・ブレイク待ち';
+          }
         }
 
-        return { ...tf, direction: dir, confidence: conf, actionAdvice: advice, note };
+        return { ...tf, direction: dir, confidence: conf, expectedPips: expPips, actionAdvice: advice, note };
       });
 
       if (!result.stopLossPrice) {
@@ -1658,7 +1683,7 @@
       const baseAtr = parseFloat(t.atrPips) || 15.0;
       const rsiVal = parseFloat(t.rsi) || 50;
       const isDoubleTop = t.patternNote.includes('ダブルトップ');
-      const isLowEnergy = t.energyScore <= 2 || t.sessionInfo.isLowVol || a.voidInfo.isVoid;
+      const isExtremeLowEnergy = t.energyScore <= 1 && t.sessionInfo.isLowVol;
 
       const scaleMap = {
         '5m': 0.25, '10m': 0.35, '30m': 0.65,
@@ -1673,40 +1698,34 @@
         const expectedPips = `±${lowPips}〜${highPips} pips`;
 
         let direction = 'RANGE';
-        let confidence = 55;
+        let confidence = 56;
         let energyStars = t.energyScore;
-        let actionAdvice = '見送り推奨（様子見）';
-        let note = `${t.sessionInfo.name}。確定足ベースで方向感待ち。`;
+        let actionAdvice = '押し目・戻り待ち';
+        let note = `${t.sessionInfo.name}。確定足ベースで方向感監視。`;
 
-        if (a.voidInfo.isVoid && tf.minutes <= 180) {
+        if (isExtremeLowEnergy && tf.minutes <= 60) {
           direction = 'RANGE';
           confidence = 48;
-          energyStars = Math.max(1, energyStars - 1);
-          actionAdvice = '見送り推奨（ボイド中）';
-          note = '月のボイドタイム中のためダマシ警戒。新規エントリー見送り。';
-        } else if (isLowEnergy && tf.minutes <= 180) {
-          direction = 'RANGE';
-          confidence = 50;
-          actionAdvice = '見送り推奨（エネルギー不足）';
-          note = `ATR(${t.atrPips}pips)低下＋${t.sessionInfo.name}のため小動き想定。`;
+          actionAdvice = '見送り推奨（極端な小動き）';
+          note = `ATR(${t.atrPips}pips)低下＋${t.sessionInfo.name}のため値幅待ち。`;
         } else if (t.trendRegime === 'UPTREND') {
-          if (rsiVal >= 70) {
+          if (rsiVal >= 76) {
             direction = 'UP';
             confidence = 58;
-            actionAdvice = '過熱圏・押し目待ち（見送り推奨）';
-            note = `上昇トレンド継続中だがRSI(${t.rsi})過熱のため高値掴み注意。`;
+            actionAdvice = '過熱圏・押し目待ち';
+            note = `上昇トレンド継続中だがRSI(${t.rsi})過熱のため浅い押し目待ち。`;
           } else {
             direction = 'UP';
             confidence = tf.minutes >= 60 ? 70 : 64;
-            actionAdvice = energyStars >= 4 ? '順張り押し目買い好機' : '浅い押し目買い狙い';
+            actionAdvice = energyStars >= 4 ? '順張り押し目買い好機' : '順張り押し目買い狙い';
             note = `確定足がSMA20上で上向き順張り。撤退ライン(${t.stopLossPrice})厳守。`;
           }
         } else if (t.trendRegime === 'DOWNTREND') {
-          if (rsiVal <= 30) {
+          if (rsiVal <= 24) {
             direction = 'DOWN';
             confidence = 58;
-            actionAdvice = '売られすぎ・戻り待ち（見送り推奨）';
-            note = `下降トレンド中だがRSI(${t.rsi})低下のため突っ込み売り注意。`;
+            actionAdvice = '売られすぎ・戻り待ち';
+            note = `下降トレンド中だがRSI(${t.rsi})低下のため戻り待ち。`;
           } else {
             direction = 'DOWN';
             confidence = tf.minutes >= 60 ? 69 : 63;
@@ -1714,10 +1733,11 @@
             note = `確定足がSMA20下で下向き順張り。撤退ライン(${t.stopLossPrice})厳守。`;
           }
         } else {
+          // RANGE時でもSMA20との位置関係でどちらのブレイク優位かを明示
           direction = 'RANGE';
-          confidence = 52;
-          actionAdvice = '見送り推奨（トレンドレス）';
-          note = 'SMA20と確定足の位置が交錯しており方向感待ち。';
+          confidence = 54;
+          actionAdvice = t.isAboveSma ? '上抜けブレイク待ち' : '下抜けブレイク待ち';
+          note = `SMA20(${t.sma20})付近で揉み合い中。${t.isAboveSma ? '高値更新で買い検討' : '安値割れで売り検討'}。`;
         }
 
         return {
@@ -1732,25 +1752,25 @@
       });
 
       const rawResult = {
-        overallBias: isLowEnergy
-          ? `エネルギー停滞中（ATR ${t.atrPips}pips / 見送り推奨）`
+        overallBias: isExtremeLowEnergy
+          ? `エネルギー停滞中（ATR ${t.atrPips}pips / ブレイク待ち）`
           : t.trendRegime === 'UPTREND'
-            ? `順張り上昇トレンド（撤退目安: ${t.stopLossPrice}）`
+            ? `順張り上昇トレンド${a.voidInfo.isVoid ? '（ボイド注意・軽量）' : ''}（撤退目安: ${t.stopLossPrice}）`
             : t.trendRegime === 'DOWNTREND'
-              ? `順張り下降トレンド（撤退目安: ${t.stopLossPrice}）`
-              : '方向感迷走レンジ（見送り推奨）',
+              ? `順張り下降トレンド${a.voidInfo.isVoid ? '（ボイド注意・軽量）' : ''}（撤退目安: ${t.stopLossPrice}）`
+              : `レンジ揉み合い・${t.isAboveSma ? '上抜け警戒' : '下抜け警戒'}`,
         stopLossPrice: t.stopLossPrice,
         scores: {
-          technical: isLowEnergy ? 45 : 74,
-          news: document.getElementById('news-input').value.trim() ? 66 : 40,
-          astro: a.voidInfo.isVoid || a.activeAspects.length > 0 ? 72 : 50
+          technical: isExtremeLowEnergy ? 48 : 75,
+          news: document.getElementById('news-input').value.trim() ? 66 : 45,
+          astro: a.voidInfo.isVoid || a.activeAspects.length > 0 ? 68 : 52
         },
         explanations: {
-          technical: `1時間足「確定足終値 ${t.price}」基準（未確定の最新バーは除外済み）。SMA20は${t.smaSlope}でトレンド判定は「${t.trendRegime}」です。逆張りによる踏み上げを防ぐため、トレンドと逆方向のサインは禁止しています。万が一逆行した場合の撤退ライン（損切り目安）は「${t.stopLossNote}」です。`,
+          technical: `1時間足「確定足終値 ${t.price}」基準（未確定の最新バーは除外済み）。SMA20は${t.smaSlope}でトレンド判定は「${t.trendRegime}」です。ボイドタイム中でも実際の値動きを逃さないよう、順張りトレンドが出ている場合は「軽量ロットでの追従」を許容しています。撤退ライン（損切り目安）は「${t.stopLossNote}」です。`,
           news: document.getElementById('news-input').value.trim()
             ? `ヘッドライン「${document.getElementById('news-input').value.trim()}」を考慮しています。経済指標の急変時は確定足ベースの撤退ライン（${t.stopLossPrice}）を必ず設定してください。`
             : '特筆すべき突発ニュースは未入力です。確定足のトレンド方向とATR値幅（±' + t.atrPips + 'pips基準）に従った規律あるトレードが有効です。',
-          astro: `アストロ安全装置フィルター稼働中：太陽は${a.sun}、月は${a.moon}（${a.phaseName}）。${a.voidInfo.isVoid ? '【警戒】現在ボイドタイム中のため確信度を20%減点し見送りを推奨しています。' : a.activeAspects.some(x => x.type === 'tense') ? '【注意】ハードアスペクト（90°/180°）有効中のためダマシ警戒で確信度を15%減点しています。' : '現在大きなハードアスペクトやボイドタイムはなく、順張りテクニカルが素直に機能しやすい時間帯です。'}`
+          astro: `アストロ注意喚起フィルター稼働中：太陽は${a.sun}、月は${a.moon}（${a.phaseName}）。${a.voidInfo.isVoid ? '【ボイド注意】現在ボイドタイム中のため方向感は維持しつつ、ダマシ対策としてロットを半分程度に抑える軽量エントリーを推奨します。' : a.activeAspects.some(x => x.type === 'tense') ? '【注意】ハードアスペクト（90°/180°）有効中のため急なヒゲ・往復ビンタに注意しながら順張りしてください。' : '現在大きなハードアスペクトやボイドタイムはなく、順張りテクニカルが素直に機能しやすい時間帯です。'}`
         },
         timeframes: tfResults
       };
@@ -1767,9 +1787,13 @@
       const tf5m = tfMap['5m'] || { direction: 'RANGE', confidence: 50, energyStars: 3 };
       const tf10m = tfMap['10m'] || { direction: 'RANGE', confidence: 50, energyStars: 3 };
       const tf15_30m = tfMap['30m'] || { direction: 'RANGE', confidence: 50, energyStars: 3 };
-      const tf1h = tfMap['1h'] || { direction: 'RANGE', confidence: 50, expectedPips: '--', energyStars: 3 };
+      const tf1h = tfMap['1h'] || { direction: 'RANGE', confidence: 50, expectedPips: t?.defaultTargetPips || '--', energyStars: 3 };
       const tf12h = tfMap['12h'] || { direction: 'RANGE', confidence: 50, energyStars: 3 };
       const tf24h = tfMap['24h'] || { direction: 'RANGE', confidence: 50, energyStars: 3 };
+
+      const targetPipsText = (tf1h.expectedPips && tf1h.expectedPips !== '--') ? tf1h.expectedPips : (t?.defaultTargetPips || '±8〜15 pips');
+      const isVoid = Boolean(a && a.voidInfo && a.voidInfo.isVoid);
+      const voidSuffix = isVoid ? '【ボイド中・軽量ロット推奨】' : '';
 
       const longTfs = [tf1h, tf12h, tf24h];
       const upLongCount = longTfs.filter(x => x.direction === 'UP').length;
@@ -1781,115 +1805,118 @@
 
       const avgStars = tf30_stars(tf15_30m, tf1h);
 
-      // 1. 最優先で見送りチェック（ボイドタイム or 極端なエネルギー枯渇★1〜2）
-      if (a && a.voidInfo && a.voidInfo.isVoid) {
+      // 1. 極端なエネルギー枯渇（★1かつ低ボラ時間）のみ完全見送り
+      if ((t && t.energyScore <= 1 && t.sessionInfo?.isLowVol) || avgStars <= 1.5) {
         return {
           status: 'SKIP',
           icon: '🟡',
-          title: '今は見送り推奨（月のボイドタイム中）',
-          reason: `現在ボイドタイム中のため方向感がブレやすく、ダマシに遭いやすい時間帯です。次の星座移動後に再判定するのが安全です。`,
-          alignmentText: `上位足: ${formatDirLabel(tf1h.direction)} / 短期足: ${formatDirLabel(tf15_30m.direction)}`,
-          targetPips: tf1h.expectedPips,
-          badgeLabel: '見送り推奨(ボイド)'
-        };
-      }
-
-      if ((t && t.energyScore <= 2) || avgStars <= 2.0) {
-        return {
-          status: 'SKIP',
-          icon: '🟡',
-          title: '今は見送り推奨（相場エネルギー不足・小動き）',
-          reason: `1時間足ATRが ${t?.atrPips || '--'} pips と低く、熱量も★2以下のため動いてもスプレッド負けしやすい状態です。★3以上に高まるまで待機しましょう。`,
+          title: '今は見送り推奨（極端な小動き・エネルギー不足）',
+          reason: `1時間足ATRが ${t?.atrPips || '--'} pips と極端に低く、動いてもスプレッド負けしやすい状態です。★3以上に高まるまで待機しましょう。`,
           alignmentText: `熱量不足 / セッション: ${t?.sessionInfo?.name || '--'}`,
-          targetPips: tf1h.expectedPips,
+          targetPips: targetPipsText,
           badgeLabel: '見送り推奨(エネルギー低)'
         };
       }
 
       // 2. 上位足と短期足の方向一致（本命・買い好機）
-      if (upLongCount >= 2 && hasShortUp && tf1h.confidence >= 60) {
+      if (upLongCount >= 2 && hasShortUp && tf1h.confidence >= 56) {
         return {
           status: 'BUY',
           icon: '🟢',
-          title: '買いエントリー好機（上位足×短期足が上昇で一致！）',
-          reason: `1時間〜24時間足の上昇トレンドと、直近の短期足の勢いが揃っています。1時間足の予想値幅（${tf1h.expectedPips}）を目安に押し目買いを狙えるタイミングです。`,
+          title: `買いエントリー好機（上位足×短期足が上昇一致）${voidSuffix}`,
+          reason: `1時間〜24時間足の上昇トレンドと、直近の短期足の勢いが揃っています。${isVoid ? 'ボイドタイム中のためロットを通常の半分程度に抑えつつ、' : ''}予想値幅（${targetPipsText}）を目安に押し目買いを狙えるタイミングです。`,
           alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 30m:${formatDirLabel(tf15_30m.direction)}`,
-          targetPips: tf1h.expectedPips,
-          badgeLabel: '🟢 買い好機'
+          targetPips: targetPipsText,
+          badgeLabel: isVoid ? '🟢 買い狙い(ボイド軽量)' : '🟢 買い好機'
         };
       }
 
-      // 2b. 順張り上昇トレンド進行中（ライトエントリー・押し目狙い）
-      if (t && t.trendRegime === 'UPTREND' && tf1h.direction === 'UP' && tf1h.confidence >= 56) {
+      // 2b. 順張り上昇トレンド進行中（1H足が上昇トレンド）
+      if ((t && t.trendRegime === 'UPTREND' && tf1h.direction !== 'DOWN') || tf1h.direction === 'UP') {
         return {
           status: 'BUY',
           icon: '🟢',
-          title: '順張り買い目線（ライトエントリー・押し目狙い）',
-          reason: `1H確定足がSMA20の上で綺麗に上昇トレンドを描いています。無理のないロットで押し目を拾い、撤退ライン（${t.stopLossPrice}）割れで損切りする戦略が有効です。`,
-          alignmentText: `1H確定足: 上昇トレンド / 熱量: ${t.energyStars}`,
-          targetPips: tf1h.expectedPips,
-          badgeLabel: '🟢 順張り買い目線'
+          title: `順張り買い目線（押し目買い・追従狙い）${voidSuffix}`,
+          reason: `1H確定足ベースで上昇の波が出ています。${isVoid ? 'ボイドタイム中のためダマシ対策で軽量ロットにし、' : '無理のないロットで押し目を拾い、'}撤退ライン（${t?.stopLossPrice || '--'}）割れで損切りする戦略が有効です。`,
+          alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 熱量:${t?.energyStars || '★★★☆☆'}`,
+          targetPips: targetPipsText,
+          badgeLabel: isVoid ? '🟢 買い目線(ボイド軽量)' : '🟢 順張り買い目線'
         };
       }
 
       // 3. 上位足と短期足の方向一致（本命・売り好機）
-      if (downLongCount >= 2 && hasShortDown && tf1h.confidence >= 60) {
+      if (downLongCount >= 2 && hasShortDown && tf1h.confidence >= 56) {
         return {
           status: 'SELL',
           icon: '🔴',
-          title: '売りエントリー好機（上位足×短期足が下降で一致！）',
-          reason: `1時間〜24時間足の下降目線と、直近の短期足の弱さが一致しています。1時間足の予想値幅（${tf1h.expectedPips}）を目安に戻り売りを狙えるタイミングです。`,
+          title: `売りエントリー好機（上位足×短期足が下降一致）${voidSuffix}`,
+          reason: `1時間〜24時間足の下降目線と、直近の短期足の弱さが一致しています。${isVoid ? 'ボイドタイム中のためロットを通常の半分程度に抑えつつ、' : ''}予想値幅（${targetPipsText}）を目安に戻り売りを狙えるタイミングです。`,
           alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 30m:${formatDirLabel(tf15_30m.direction)}`,
-          targetPips: tf1h.expectedPips,
-          badgeLabel: '🔴 売り好機'
+          targetPips: targetPipsText,
+          badgeLabel: isVoid ? '🔴 売り狙い(ボイド軽量)' : '🔴 売り好機'
         };
       }
 
-      // 3b. 順張り下降トレンド進行中（ライトエントリー・戻り売り狙い）
-      if (t && t.trendRegime === 'DOWNTREND' && tf1h.direction === 'DOWN' && tf1h.confidence >= 56) {
+      // 3b. 順張り下降トレンド進行中（1H足が下降トレンド）
+      if ((t && t.trendRegime === 'DOWNTREND' && tf1h.direction !== 'UP') || tf1h.direction === 'DOWN') {
         return {
           status: 'SELL',
           icon: '🔴',
-          title: '順張り売り目線（ライトエントリー・戻り売り狙い）',
-          reason: `1H確定足がSMA20の下で下降トレンドを継続中です。戻りを待って軽めに売り狙い、撤退ライン（${t.stopLossPrice}）超えで撤退する戦略が有効です。`,
-          alignmentText: `1H確定足: 下降トレンド / 熱量: ${t.energyStars}`,
-          targetPips: tf1h.expectedPips,
-          badgeLabel: '🔴 順張り売り目線'
+          title: `順張り売り目線（戻り売り・追従狙い）${voidSuffix}`,
+          reason: `1H確定足ベースで下降の波が出ています。${isVoid ? 'ボイドタイム中のためダマシ対策で軽量ロットにし、' : '戻りを待って軽めに売り狙い、'}撤退ライン（${t?.stopLossPrice || '--'}）超えで撤退する戦略が有効です。`,
+          alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 熱量:${t?.energyStars || '★★★☆☆'}`,
+          targetPips: targetPipsText,
+          badgeLabel: isVoid ? '🔴 売り目線(ボイド軽量)' : '🔴 順張り売り目線'
         };
       }
 
-      // 4. 押し目・戻り待ち、または方向不一致
-      if (upLongCount >= 2 && !hasShortUp) {
+      // 4. 押し目・戻り待ち
+      if (upLongCount >= 1 && !hasShortUp) {
         return {
           status: 'WAIT',
           icon: '🔵',
-          title: '押し目待ち（大きな流れは上昇・短期足の一服待ち）',
-          reason: `大きな流れ（1H〜24H）は上向きですが、5分〜30分足はまだ調整・様子見です。30分足が「↗ 上昇」に転じた瞬間が買いのベストタイミングです。`,
+          title: `押し目買い待ち（上位足は上昇・短期足の一服待ち）${voidSuffix}`,
+          reason: `大きな流れは上向きですが、短期足は一時的に調整中です。30分足が「↗ 上昇」に転じた瞬間が買いの好機です。`,
           alignmentText: `上位足: ↗上昇優勢 / 短期足: ${formatDirLabel(tf15_30m.direction)}`,
-          targetPips: tf1h.expectedPips,
+          targetPips: targetPipsText,
           badgeLabel: '🔵 押し目買い待ち'
         };
       }
 
-      if (downLongCount >= 2 && !hasShortDown) {
+      if (downLongCount >= 1 && !hasShortDown) {
         return {
           status: 'WAIT',
           icon: '🟠',
-          title: '戻り売り待ち（大きな流れは下降・短期足の反発待ち）',
-          reason: `大きな流れ（1H〜24H）は下向きですが、5分〜30分足は一時的に下げ止まっています。30分足が再び「↘ 下降」に変わった瞬間が売りの好機です。`,
+          title: `戻り売り待ち（上位足は下降・短期足の反発待ち）${voidSuffix}`,
+          reason: `大きな流れは下向きですが、短期足は一時的に下げ止まっています。30分足が再び「↘ 下降」に変わった瞬間が売りの好機です。`,
           alignmentText: `上位足: ↘下降優勢 / 短期足: ${formatDirLabel(tf15_30m.direction)}`,
-          targetPips: tf1h.expectedPips,
+          targetPips: targetPipsText,
           badgeLabel: '🟠 戻り売り待ち'
+        };
+      }
+
+      // 5. 全時間軸が様子見(RANGE)の場合でも、SMA20との位置から次のブレイク目線を案内
+      const allRange = [tf1h, tf24h, tf15_30m].every(x => x.direction === 'RANGE');
+      if (allRange) {
+        const leanUp = t?.isAboveSma;
+        return {
+          status: 'WAIT',
+          icon: leanUp ? '🔵' : '🟠',
+          title: `レンジブレイク待ち（現在価格から${leanUp ? '上抜け買い警戒' : '下抜け売り警戒'}）`,
+          reason: `確定足はSMA20（${t?.sma20 || '--'}）付近でエネルギーを溜めている状態です。無理な往復ビンタを避けつつ、${leanUp ? '直近高値の上抜け確定で買い' : '直近安値の割り込み確定で売り'}の準備をしておきましょう。`,
+          alignmentText: `SMA20(${t?.sma20 || '--'})の${leanUp ? '上側で推移' : '下側で推移'} / ボラ:${t?.atrPips || '--'}pips`,
+          targetPips: targetPipsText,
+          badgeLabel: leanUp ? '🔵 上抜け待ち' : '🟠 下抜け待ち'
         };
       }
 
       return {
         status: 'SKIP',
         icon: '🟡',
-        title: '今は見送り推奨（時間軸ごとに方向がバラバラ）',
-        reason: `短期足と長期足のサインが噛み合っていないため、無理に入ると往復ビンタになりやすい相場です。次の1時間足確定まで様子見がおすすめです。`,
+        title: '今は見送り推奨（短期足と長期足の方向が逆向き）',
+        reason: `短期足と長期足のサインが逆方向に割れているため、次の1時間足確定で方向が揃うまで待機がおすすめです。`,
         alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 30m:${formatDirLabel(tf15_30m.direction)}`,
-        targetPips: tf1h.expectedPips,
+        targetPips: targetPipsText,
         badgeLabel: '🟡 見送り推奨(方向不一致)'
       };
     }
@@ -1927,7 +1954,9 @@
       title.textContent = decision.title;
       reason.textContent = decision.reason;
       alignTag.textContent = decision.alignmentText;
-      targetPips.textContent = decision.targetPips;
+      targetPips.textContent = (decision.targetPips && decision.targetPips !== '--')
+        ? decision.targetPips
+        : (appState.technical?.defaultTargetPips || '--');
       if (stopLineEl) {
         stopLineEl.textContent = appState.predictionResult?.stopLossPrice || appState.technical?.stopLossPrice || '--';
       }
@@ -2100,8 +2129,8 @@
         const item = res.timeframes.find(x => x.id === tfMeta.id) || {
           direction: 'RANGE',
           confidence: 50,
-          expectedPips: '±5〜10 pips',
-          energyStars: 2,
+          expectedPips: appState.technical?.defaultTargetPips || '±5〜10 pips',
+          energyStars: 3,
           actionAdvice: '様子見',
           note: 'データ不足'
         };
@@ -2123,7 +2152,7 @@
 
         const starsCount = Math.min(5, Math.max(1, item.energyStars || 3));
         const starsStr = '★'.repeat(starsCount) + '☆'.repeat(5 - starsCount);
-        const isSkip = (item.actionAdvice || '').includes('見送り') || starsCount <= 2;
+        const isSkip = (item.actionAdvice || '').includes('見送り') || starsCount <= 1;
 
         return `
           <div class="p-3.5 rounded-2xl bg-cosmic-900/90 border ${cardBorder} flex flex-col justify-between space-y-2 shadow-md">
@@ -2150,7 +2179,7 @@
                 <span class="text-slate-400">熱量:</span>
                 <span class="text-amber-400 tracking-tighter">${starsStr}</span>
               </div>
-              <div class="pt-1 border-t border-slate-800/80 text-center font-bold ${isSkip ? 'text-amber-300' : item.direction === 'UP' ? 'text-emerald-300' : 'text-rose-300'}">
+              <div class="pt-1 border-t border-slate-800/80 text-center font-bold ${isSkip ? 'text-amber-300' : item.direction === 'UP' ? 'text-emerald-300' : item.direction === 'DOWN' ? 'text-rose-300' : 'text-sky-300'}">
                 ${item.actionAdvice || 'タイミング待ち'}
               </div>
             </div>
