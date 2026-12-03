@@ -108,6 +108,40 @@
       </div>
     </div>
 
+    <!-- 価格トリガー到達・専用ポップアップモーダル -->
+    <div id="price-alert-popup" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div id="price-alert-popup-card" class="glass-card bg-cosmic-900 border-2 border-emerald-400 rounded-3xl max-w-md w-full p-6 shadow-2xl text-center space-y-4">
+        <div id="price-alert-popup-icon" class="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center text-3xl animate-bounce">
+          🎯
+        </div>
+        <div>
+          <span id="price-alert-popup-badge" class="text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            目標トリガー価格に到達！
+          </span>
+          <h3 id="price-alert-popup-title" class="text-xl font-extrabold text-white mt-2">
+            エントリー好機が到来しました！
+          </h3>
+          <p id="price-alert-popup-desc" class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
+            設定していた狙い目レートに到達しました。撤退ラインを確認してエントリーを検討してください。
+          </p>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-cosmic-950/90 border border-slate-800 grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <span class="text-slate-400 block">到達時レート</span>
+            <span id="price-alert-popup-current" class="font-mono text-base font-bold text-white">--</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block">撤退ライン（損切り）</span>
+            <span id="price-alert-popup-stop" class="font-mono text-base font-bold text-rose-400">--</span>
+          </div>
+        </div>
+        <button type="button" onclick="closePriceAlertPopup()"
+          class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold text-sm shadow-lg cursor-pointer">
+          OK（確認して閉じる）
+        </button>
+      </div>
+    </div>
+
     <!-- アクティブアラーム（タイマー）管理バー -->
     <section id="active-alarms-bar" class="hidden glass-card rounded-2xl p-4 border border-amber-500/40 bg-amber-950/20">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -317,14 +351,43 @@
           </div>
         </div>
         <div id="entry-target-box" class="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+          <!-- 狙い目トリガー価格＆ポップアップ監視ボックス -->
+          <div class="bg-indigo-950/50 px-3.5 py-2.5 rounded-xl border border-indigo-500/50 text-right">
+            <span id="entry-trigger-label" class="block text-[10px] text-indigo-300 font-semibold">
+              <i class="fa-solid fa-crosshairs mr-1"></i>狙い目トリガー価格
+            </span>
+            <span id="entry-trigger-price" class="font-mono text-sm font-extrabold text-amber-300 mt-0.5 block">--</span>
+            <span id="entry-trigger-diff" class="block text-[10px] text-slate-300 mt-0.5">あと -- pips</span>
+            <button type="button" id="toggle-price-alert-btn" onclick="togglePriceTriggerMonitor()"
+              class="mt-1.5 w-full px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer">
+              <i class="fa-solid fa-bell"></i><span>到達ポップアップON</span>
+            </button>
+          </div>
+
           <div class="bg-cosmic-950/80 px-3.5 py-2.5 rounded-xl border border-slate-800 text-right">
             <span class="block text-[10px] text-slate-400">1時間足の目安値幅</span>
-            <span id="entry-target-pips" class="font-mono text-sm font-bold text-sky-300 mt-0.5">--</span>
+            <span id="entry-target-pips" class="font-mono text-sm font-bold text-sky-300 mt-0.5 block">--</span>
           </div>
           <div class="bg-rose-950/30 px-3.5 py-2.5 rounded-xl border border-rose-500/40 text-right">
             <span class="block text-[10px] text-rose-300"><i class="fa-solid fa-shield-halved mr-1"></i>撤退ライン（損切り目安）</span>
-            <span id="entry-stop-line" class="font-mono text-sm font-bold text-rose-400 mt-0.5">--</span>
+            <span id="entry-stop-line" class="font-mono text-sm font-bold text-rose-400 mt-0.5 block">--</span>
           </div>
+        </div>
+      </div>
+
+      <!-- 価格トリガー監視ステータスバー（監視ON時のみ表示） -->
+      <div id="price-monitor-status-bar" class="hidden mt-3 pt-3 border-t border-indigo-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 text-amber-300 font-semibold">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+          <span id="price-monitor-status-text">目標価格の到達を監視中...</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="checkPriceTriggerNow(true)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer">
+            <i class="fa-solid fa-rotate mr-1"></i>今すぐレート確認
+          </button>
+          <button type="button" onclick="stopPriceTriggerMonitor()" class="px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/70 text-rose-300 border border-rose-800/50 cursor-pointer">
+            監視解除
+          </button>
         </div>
       </div>
     </section>
@@ -529,7 +592,9 @@
       predictionResult: null,
       activeTab: 'tech',
       fetchedNewsHeadlines: [],
-      alarms: {} // { '30m': { label, targetTime, intervalId } }
+      alarms: {}, // { '30m': { label, targetTime, intervalId } }
+      priceTrigger: null, // { active, pair, direction, targetPrice, stopLoss, label, intervalId }
+      latestTriggerPlan: null
     };
 
     // ==========================================
@@ -786,6 +851,230 @@
           </div>
         `;
       }).join('');
+    }
+
+    // ==========================================
+    // 2.6 目標トリガー価格アラート（ポップアップお知らせ）機能
+    // ==========================================
+    function calculatePriceTriggerPlan(decision) {
+      const t = appState.technical;
+      if (!t) return null;
+
+      const pair = t.pair;
+      const decimals = pair.includes('JPY') ? 3 : pair.includes('XAU') ? 2 : 5;
+      const pipUnit = t.pipUnit || 0.01;
+      const cur = t.rawPrice;
+      const atrRaw = (parseFloat(t.atrPips) || 12) * pipUnit;
+      const rsiVal = parseFloat(t.rsi) || 50;
+
+      // 買い目線・上抜け待ちの場合：直近高値または現在値+ATRの0.35倍を超えたら「買いOK」
+      if (decision.status === 'BUY' || (decision.status === 'WAIT' && decision.badgeLabel.includes('買い')) || (decision.status === 'WAIT' && decision.badgeLabel.includes('上抜け'))) {
+        const offsetPips = rsiVal >= 65 ? Math.max(4, Math.round((atrRaw / pipUnit) * 0.45)) : Math.max(3, Math.round((atrRaw / pipUnit) * 0.3));
+        const targetPrice = cur + offsetPips * pipUnit;
+        return {
+          pair,
+          direction: 'BUY',
+          targetPrice,
+          targetPriceStr: targetPrice.toFixed(decimals),
+          diffPips: offsetPips,
+          label: '買いエントリー目標',
+          conditionText: `${targetPrice.toFixed(decimals)} を上抜けたら買いOK！`
+        };
+      }
+
+      // 売り目線・下抜け待ちの場合：現在値-ATRの0.35倍を下に割ったら「売りOK」
+      if (decision.status === 'SELL' || (decision.status === 'WAIT' && decision.badgeLabel.includes('売り')) || (decision.status === 'WAIT' && decision.badgeLabel.includes('下抜け'))) {
+        const offsetPips = rsiVal <= 35 ? Math.max(4, Math.round((atrRaw / pipUnit) * 0.45)) : Math.max(3, Math.round((atrRaw / pipUnit) * 0.3));
+        const targetPrice = cur - offsetPips * pipUnit;
+        return {
+          pair,
+          direction: 'SELL',
+          targetPrice,
+          targetPriceStr: targetPrice.toFixed(decimals),
+          diffPips: offsetPips,
+          label: '売りエントリー目標',
+          conditionText: `${targetPrice.toFixed(decimals)} を下抜けたら売りOK！`
+        };
+      }
+
+      // 見送り時は上下ブレイク目安を表示
+      const offsetPips = Math.max(5, Math.round((atrRaw / pipUnit) * 0.5));
+      const upTarget = cur + offsetPips * pipUnit;
+      const downTarget = cur - offsetPips * pipUnit;
+      return {
+        pair,
+        direction: 'BOTH',
+        targetPrice: upTarget,
+        downTargetPrice: downTarget,
+        targetPriceStr: `${upTarget.toFixed(decimals)} / ${downTarget.toFixed(decimals)}`,
+        diffPips: offsetPips,
+        label: 'ブレイク監視ライン',
+        conditionText: `上 ${upTarget.toFixed(decimals)} / 下 ${downTarget.toFixed(decimals)} 抜けで動き出し`
+      };
+    }
+
+    function togglePriceTriggerMonitor() {
+      if (appState.priceTrigger && appState.priceTrigger.active) {
+        stopPriceTriggerMonitor();
+        return;
+      }
+      const plan = appState.latestTriggerPlan;
+      if (!plan) {
+        showToast('先に「総合予測を実行」を押して目標価格を算出してください。', 'warn');
+        return;
+      }
+
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+
+      const intervalId = setInterval(() => {
+        checkPriceTriggerNow(false);
+      }, 60000);
+
+      appState.priceTrigger = {
+        active: true,
+        ...plan,
+        stopLoss: appState.predictionResult?.stopLossPrice || appState.technical?.stopLossPrice || '--',
+        intervalId
+      };
+
+      updatePriceMonitorUI();
+      showToast(`🔔 「${plan.conditionText}」の到達ポップアップ監視をONにしました！`, 'success');
+    }
+
+    function stopPriceTriggerMonitor() {
+      if (appState.priceTrigger && appState.priceTrigger.intervalId) {
+        clearInterval(appState.priceTrigger.intervalId);
+      }
+      appState.priceTrigger = null;
+      updatePriceMonitorUI();
+      showToast('目標価格の到達監視を解除しました。', 'info');
+    }
+
+    function updatePriceMonitorUI() {
+      const btn = document.getElementById('toggle-price-alert-btn');
+      const bar = document.getElementById('price-monitor-status-bar');
+      const statusText = document.getElementById('price-monitor-status-text');
+      const pt = appState.priceTrigger;
+
+      if (pt && pt.active) {
+        if (btn) {
+          btn.className = 'mt-1.5 w-full px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-extrabold transition flex items-center justify-center gap-1 cursor-pointer';
+          btn.innerHTML = `<i class="fa-solid fa-bell fa-shake"></i><span>監視中（解除）</span>`;
+        }
+        if (bar && statusText) {
+          bar.classList.remove('hidden');
+          statusText.textContent = `【${pt.pair} 監視中】${pt.conditionText}（現在: ${appState.technical?.price || '--'}）`;
+        }
+      } else {
+        if (btn) {
+          btn.className = 'mt-1.5 w-full px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer';
+          btn.innerHTML = `<i class="fa-solid fa-bell"></i><span>到達ポップアップON</span>`;
+        }
+        if (bar) bar.classList.add('hidden');
+      }
+    }
+
+    async function checkPriceTriggerNow(manual = false) {
+      const pt = appState.priceTrigger;
+      if (!pt || !pt.active) return;
+
+      const fxKey = localStorage.getItem(STORAGE_KEYS.FX);
+      let livePrice = appState.technical?.rawPrice;
+
+      // Twelve Dataキーがある場合は最新価格をリアルタイム取得
+      if (fxKey) {
+        try {
+          const res = await fetch(`https://api.twelvedata.com/price?symbol=${encodeURIComponent(pt.pair)}&apikey=${encodeURIComponent(fxKey)}`);
+          const data = await res.json();
+          if (data && data.price) {
+            livePrice = parseFloat(data.price);
+          }
+        } catch (e) {
+          console.warn('Live price check failed:', e);
+        }
+      } else if (manual) {
+        // デモモードで手動確認を押した場合は、動作イメージがわかるよう少し価格を動かして判定チェック
+        const pipUnit = appState.technical?.pipUnit || 0.01;
+        livePrice = pt.direction === 'SELL' ? pt.targetPrice - pipUnit * 0.5 : pt.targetPrice + pipUnit * 0.5;
+      }
+
+      if (typeof livePrice !== 'number' || isNaN(livePrice)) return;
+
+      const decimals = pt.pair.includes('JPY') ? 3 : pt.pair.includes('XAU') ? 2 : 5;
+      const liveStr = livePrice.toFixed(decimals);
+      const pipUnit = appState.technical?.pipUnit || 0.01;
+
+      let triggered = false;
+      let hitSide = pt.direction;
+
+      if (pt.direction === 'BUY' && livePrice >= pt.targetPrice) {
+        triggered = true;
+      } else if (pt.direction === 'SELL' && livePrice <= pt.targetPrice) {
+        triggered = true;
+      } else if (pt.direction === 'BOTH') {
+        if (livePrice >= pt.targetPrice) {
+          triggered = true;
+          hitSide = 'BUY';
+        } else if (livePrice <= pt.downTargetPrice) {
+          triggered = true;
+          hitSide = 'SELL';
+        }
+      }
+
+      if (triggered) {
+        stopPriceTriggerMonitor();
+        showPriceAlertPopup(pt, hitSide, liveStr);
+      } else {
+        const remPips = (Math.abs(pt.targetPrice - livePrice) / pipUnit).toFixed(1);
+        const diffEl = document.getElementById('entry-trigger-diff');
+        if (diffEl) diffEl.textContent = `あと ${remPips} pips`;
+        updatePriceMonitorUI();
+        if (manual) {
+          showToast(`現在レート ${liveStr}（目標まであと約 ${remPips} pips です）`, 'info');
+        }
+      }
+    }
+
+    function showPriceAlertPopup(pt, hitSide, liveStr) {
+      playChimeSound();
+      const modal = document.getElementById('price-alert-popup');
+      const card = document.getElementById('price-alert-popup-card');
+      const icon = document.getElementById('price-alert-popup-icon');
+      const badge = document.getElementById('price-alert-popup-badge');
+      const title = document.getElementById('price-alert-popup-title');
+      const desc = document.getElementById('price-alert-popup-desc');
+      const curEl = document.getElementById('price-alert-popup-current');
+      const stopEl = document.getElementById('price-alert-popup-stop');
+
+      if (!modal) return;
+
+      const isBuy = hitSide === 'BUY';
+      card.className = `glass-card bg-cosmic-900 border-2 ${isBuy ? 'border-emerald-400' : 'border-rose-400'} rounded-3xl max-w-md w-full p-6 shadow-2xl text-center space-y-4`;
+      icon.textContent = isBuy ? '🟢' : '🔴';
+      badge.textContent = `${pt.pair} 目標トリガー到達！`;
+      title.textContent = isBuy ? '買いエントリーの好機が到来！' : '売りエントリーの好機が到来！';
+      desc.textContent = isBuy
+        ? `狙い目の上抜けライン（${pt.targetPriceStr}）を超えました！撤退ラインをセットして買いエントリーを検討できるタイミングです。`
+        : `狙い目の下抜けライン（${pt.targetPriceStr}）を割り込みました！撤退ラインをセットして売りエントリーを検討できるタイミングです。`;
+      curEl.textContent = liveStr;
+      stopEl.textContent = pt.stopLoss || '--';
+
+      modal.classList.remove('hidden');
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(`AstroFX AI - ${pt.pair} トリガー到達！`, {
+            body: `${title.textContent}（現在レート: ${liveStr}）`
+          });
+        } catch (e) {}
+      }
+    }
+
+    function closePriceAlertPopup() {
+      const modal = document.getElementById('price-alert-popup');
+      if (modal) modal.classList.add('hidden');
     }
 
     // ==========================================
@@ -1994,6 +2283,9 @@
       const validityTag = document.getElementById('entry-validity-tag');
       const targetPips = document.getElementById('entry-target-pips');
       const stopLineEl = document.getElementById('entry-stop-line');
+      const triggerLabelEl = document.getElementById('entry-trigger-label');
+      const triggerPriceEl = document.getElementById('entry-trigger-price');
+      const triggerDiffEl = document.getElementById('entry-trigger-diff');
 
       // 次の1時間足確定時刻（有効期限）を算出
       const now = new Date();
@@ -2002,6 +2294,19 @@
       const validStr = `${String(nextHour.getHours()).padStart(2, '0')}:00`;
       if (validityTag) {
         validityTag.textContent = `有効期限: ${validStr}まで固定（1H確定足基準）`;
+      }
+
+      // 狙い目トリガー価格の算出＆UI反映
+      const plan = calculatePriceTriggerPlan(decision);
+      appState.latestTriggerPlan = plan;
+      if (plan && triggerLabelEl && triggerPriceEl && triggerDiffEl) {
+        triggerLabelEl.innerHTML = `<i class="fa-solid fa-crosshairs mr-1"></i>${plan.label}`;
+        triggerPriceEl.textContent = plan.targetPriceStr;
+        triggerDiffEl.textContent = plan.direction === 'BUY'
+          ? `あと +${plan.diffPips} pips 超えで買い`
+          : plan.direction === 'SELL'
+            ? `あと -${plan.diffPips} pips 割れで売り`
+            : `上下 ±${plan.diffPips} pips 抜け待ち`;
       }
 
       icon.textContent = decision.icon;
