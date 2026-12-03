@@ -1610,37 +1610,84 @@
     function applySafetyFilterAndTrendGuard(result) {
       const t = appState.technical;
       const a = appState.astro;
-      if (!t || !a || !result || !Array.isArray(result.timeframes)) return result;
+      if (!t || !a || !result) return result;
 
       const hasTenseAspect = a.activeAspects.some(asp => asp.type === 'tense');
-      // ボイドタイムは方向を消さずに -8% の確信度調整＋注意ラベル付与へ緩和
       const riskPenalty = a.voidInfo.isVoid ? 8 : ((hasTenseAspect || a.mercuryRx) ? 4 : 0);
       const rsiVal = parseFloat(t.rsi) || 50;
 
-      // もしAIが慎重すぎて1H/3Hまで全部RANGEにしてしまった場合、明確なトレンド時は1H/3Hに順張り方向を補完する
-      const nonRangeCount = result.timeframes.filter(x => x.direction !== 'RANGE').length;
-      if (nonRangeCount === 0 && t.trendRegime !== 'RANGE') {
-        const autoDir = t.trendRegime === 'UPTREND' ? 'UP' : 'DOWN';
-        result.timeframes = result.timeframes.map(tf => {
-          if (['30m', '1h', '3h', '6h'].includes(tf.id)) {
-            return {
-              ...tf,
-              direction: autoDir,
-              confidence: 62,
-              actionAdvice: autoDir === 'UP' ? '順張り押し目買い' : '順張り戻り売り',
-              note: `確定足がSMA20${autoDir === 'UP' ? '上' : '下'}でトレンド継続中のため順張り補完。`
-            };
-          }
-          return tf;
-        });
-      }
+      // AIが返した時間軸IDの表記揺れ（'1時間足' や '1H' など）を正規化しつつ8時間軸すべてを確実に補完
+      const idAliasMap = {
+        '5分足': '5m', '5m': '5m', '5min': '5m',
+        '10分足': '10m', '10m': '10m', '10min': '10m',
+        '30分足': '30m', '30m': '30m', '30min': '30m',
+        '1時間足': '1h', '1h': '1h', '1H': '1h', '60m': '1h',
+        '3時間足': '3h', '3h': '3h', '3H': '3h',
+        '6時間足': '6h', '6h': '6h', '6H': '6h',
+        '12時間足': '12h', '12h': '12h', '12H': '12h',
+        '24時間足': '24h', '24h': '24h', '24H': '24h', '1d': '24h'
+      };
 
-      result.timeframes = result.timeframes.map(tf => {
-        let dir = tf.direction;
-        let conf = Math.max(45, Math.min(92, (tf.confidence || 62) - riskPenalty));
-        let advice = tf.actionAdvice || 'タイミング待ち';
-        let note = tf.note || '';
-        const expPips = (tf.expectedPips && tf.expectedPips !== '--') ? tf.expectedPips : t.defaultTargetPips;
+      const rawList = Array.isArray(result.timeframes) ? result.timeframes : [];
+      const normalizedMap = {};
+      rawList.forEach(item => {
+        const normId = idAliasMap[(item.id || '').trim()] || item.id;
+        if (normId) normalizedMap[normId] = { ...item, id: normId };
+      });
+
+      const scaleMap = {
+        '5m': 0.25, '10m': 0.35, '30m': 0.65,
+        '1h': 1.0, '3h': 1.65, '6h': 2.3,
+        '12h': 3.2, '24h': 4.4
+      };
+      const baseAtr = parseFloat(t.atrPips) || 15.0;
+
+      // 8時間軸すべてに対してトレンド・過熱度に応じた現実的な方向とアドバイスを生成・補完
+      result.timeframes = TIMEFRAMES.map(tfMeta => {
+        const existing = normalizedMap[tfMeta.id] || {};
+        const mult = scaleMap[tfMeta.id] || 1.0;
+        const lowP = Math.max(2, Math.round(baseAtr * mult * 0.55));
+        const highP = Math.max(lowP + 2, Math.round(baseAtr * mult * 1.15));
+        const calcPips = `±${lowP}〜${highP} pips`;
+
+        let dir = existing.direction || 'RANGE';
+        let conf = existing.confidence || 55;
+        let advice = existing.actionAdvice || '';
+        let note = existing.note || '';
+
+        // AIが空や一律RANGEを返した場合でも、確定足トレンドとRSIに応じて短期・中期の役割を自動反映
+        const isAllRangeOrMissing = rawList.filter(x => x.direction && x.direction !== 'RANGE').length === 0;
+        if (isAllRangeOrMissing && t.trendRegime !== 'RANGE') {
+          const isShort = tfMeta.minutes <= 10;
+          if (t.trendRegime === 'DOWNTREND') {
+            if (isShort && rsiVal <= 35) {
+              dir = 'RANGE';
+              conf = 56;
+              advice = '売られすぎ・反発待ち';
+              note = `RSI(${t.rsi})低下中。いったん戻すのを待ってから売り狙い。`;
+            } else {
+              dir = 'DOWN';
+              conf = tfMeta.minutes >= 60 ? 68 : 62;
+              advice = tfMeta.minutes >= 60 ? '順張り戻り売り目線' : '戻り後の下げ確認で売り';
+              note = `確定足がSMA20下で下降基調。${t.stopLossPrice}超えで撤退。`;
+            }
+          } else if (t.trendRegime === 'UPTREND') {
+            if (isShort && rsiVal >= 65) {
+              dir = 'RANGE';
+              conf = 56;
+              advice = '短期過熱・押し目待ち';
+              note = `RSI(${t.rsi})高め。少し押して落ち着くのを待ってから買い狙い。`;
+            } else {
+              dir = 'UP';
+              conf = tfMeta.minutes >= 60 ? 68 : 62;
+              advice = tfMeta.minutes >= 60 ? '順張り押し目買い目線' : '押し目完了の上げで買い';
+              note = `確定足がSMA20上で上昇基調。${t.stopLossPrice}割れで撤退。`;
+            }
+          }
+        }
+
+        conf = Math.max(45, Math.min(92, conf - riskPenalty));
+        const expPips = (existing.expectedPips && existing.expectedPips !== '--') ? existing.expectedPips : calcPips;
 
         // ルール1：順張り徹底（上昇トレンド中の逆張り売り禁止）
         if (t.trendRegime === 'UPTREND' && dir === 'DOWN') {
@@ -1654,21 +1701,24 @@
           advice = '逆張り禁止（戻り待ち）';
           note = `SMA20下向きのため買いサインを自動ブロック。${note}`;
         }
-        // ルール1c：RSI76以上の極端な過熱時のみ押し目待ちに制御
-        if (t.trendRegime === 'UPTREND' && rsiVal >= 76 && dir === 'UP') {
-          advice = '過熱圏・押し目待ち';
-          conf = Math.min(conf, 58);
-        }
         // ボイドタイム中は「完全見送り」ではなく「軽量ロット注意」に留めて機会損失を防ぐ
         if (a.voidInfo.isVoid) {
           if (dir !== 'RANGE' && !advice.includes('ボイド')) {
             advice = `${advice}（ボイド注意・軽量）`;
           } else if (dir === 'RANGE' && !advice.includes('ボイド')) {
-            advice = 'ボイド中・ブレイク待ち';
+            advice = 'ボイド中・タイミング待ち';
           }
         }
 
-        return { ...tf, direction: dir, confidence: conf, expectedPips: expPips, actionAdvice: advice, note };
+        return {
+          id: tfMeta.id,
+          direction: dir,
+          confidence: conf,
+          expectedPips: expPips,
+          energyStars: existing.energyStars || t.energyScore,
+          actionAdvice: advice || (dir === 'UP' ? '押し目買い狙い' : dir === 'DOWN' ? '戻り売り狙い' : 'タイミング待ち'),
+          note: note || `${tfMeta.label}の確定足ベースで推移を監視中。`
+        };
       });
 
       if (!result.stopLossPrice) {
@@ -1859,12 +1909,16 @@
 
       // 3b. 順張り下降トレンド進行中（1H足が下降トレンド）
       if ((t && t.trendRegime === 'DOWNTREND' && tf1h.direction !== 'UP') || tf1h.direction === 'DOWN') {
+        const rsiVal = parseFloat(t?.rsi) || 50;
+        const isOversold = rsiVal <= 32;
         return {
           status: 'SELL',
           icon: '🔴',
           title: `順張り売り目線（戻り売り・追従狙い）${voidSuffix}`,
-          reason: `1H確定足ベースで下降の波が出ています。${isVoid ? 'ボイドタイム中のためダマシ対策で軽量ロットにし、' : '戻りを待って軽めに売り狙い、'}撤退ライン（${t?.stopLossPrice || '--'}）超えで撤退する戦略が有効です。`,
-          alignmentText: `1H:${formatDirLabel(tf1h.direction)} / 24H:${formatDirLabel(tf24h.direction)} / 熱量:${t?.energyStars || '★★★☆☆'}`,
+          reason: isOversold
+            ? `1H確定足は下降トレンドですが、RSI(${t?.rsi})が売られすぎ水準のため「今すぐ飛び乗り売り」は避けましょう。30分足・1時間足でいったん少し反発（上昇）したあと、撤退ライン（${t?.stopLossPrice || '--'}）を超えずに再び下がり始めた時が売りの狙い目です！`
+            : `1H確定足ベースで下降の波が出ています。30分足・1時間足の戻りを待って軽めに売り狙い、撤退ライン（${t?.stopLossPrice || '--'}）超えで撤退する戦略が有効です。`,
+          alignmentText: `注目足: 30m・1H（↘下降継続中） / 撤退ライン: ${t?.stopLossPrice || '--'}`,
           targetPips: targetPipsText,
           badgeLabel: isVoid ? '🔴 売り目線(ボイド軽量)' : '🔴 順張り売り目線'
         };
@@ -2128,11 +2182,11 @@
       grid.innerHTML = TIMEFRAMES.map(tfMeta => {
         const item = res.timeframes.find(x => x.id === tfMeta.id) || {
           direction: 'RANGE',
-          confidence: 50,
+          confidence: 55,
           expectedPips: appState.technical?.defaultTargetPips || '±5〜10 pips',
-          energyStars: 3,
-          actionAdvice: '様子見',
-          note: 'データ不足'
+          energyStars: appState.technical?.energyScore || 3,
+          actionAdvice: 'タイミング待ち',
+          note: '確定足ベースで推移を監視中。'
         };
 
         const hasAlarm = Boolean(appState.alarms[tfMeta.id]);
